@@ -463,7 +463,9 @@ Object.assign(BAND, {
       flakes.length = 0;
       const sizeK = Math.max(0.4, Math.min(2, Number(conf.size) || 1));
       // `density` = 每 100px 画布的基准粒子数，按面积缩放。
-      const n = Math.max(12, Math.min(420, Math.round(conf.density * Math.pow(width / 100, 2))));
+      // 小画布（名册 / 侧栏的 40–55px 头像）限粒子数：一屏几十个框同时跑 RAF，不能按面积撒满。
+      const cap = width < 64 ? 26 : 420;
+      const n = Math.max(12, Math.min(cap, Math.round(conf.density * Math.pow(width / 100, 2))));
       for (let i = 0; i < n; i++) {
         const dot = Math.random() < 0.68;                       // 六成白点、四成六角雪花
         const speed = (dot ? 10 : 8) + Math.random() * 9;       // CSS px/秒：慢，雪才像雪
@@ -500,8 +502,8 @@ Object.assign(BAND, {
       const scale = canvas.width / width;
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       ctx.clearRect(0, 0, width, width);
-      // 小头像 / 减少动态效果：只画静帧（框本身仍在，只是不飘）。
-      if (state.still && (compact() || (reduced && reduced.matches))) {
+      // 只有「减少动态效果」用静帧；小头像照样飘雪（用户 2026-12-04：不区别对待）。
+      if (state.still && reduced && reduced.matches) {
         ctx.drawImage(state.still, 0, 0, width, width);
         return;
       }
@@ -579,7 +581,7 @@ Object.assign(BAND, {
     }
 
     function active() {
-      return !disposed && visible && !document.hidden && !paused && !compact()
+      return !disposed && visible && !document.hidden && !paused
         && item.animated === true && !(reduced && reduced.matches);
     }
 
