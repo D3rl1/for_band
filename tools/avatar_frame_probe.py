@@ -89,8 +89,8 @@ def main():
         p.locator('[data-frame-id="autumn-wrap"]').click()
         ck('选中框后草稿 pickedFrame 为 autumn-wrap',
            p.evaluate('pickedFrame') == 'autumn-wrap')
-        ck('选中框后名称下方显示文案「无边落木萧萧下」',
-           vis(p, '#fr-desc') and p.locator('#fr-desc').inner_text().strip() == '无边落木萧萧下'
+        ck('选中框后名称下方显示文案「无边落木萧萧下。」',
+           vis(p, '#fr-desc') and p.locator('#fr-desc').inner_text().strip() == '无边落木萧萧下。'
            and p.locator('#fr-name').inner_text().strip() == '秋日树')
         p.wait_for_selector('#big-av canvas', timeout=10000)
         p.wait_for_function("""() => {
