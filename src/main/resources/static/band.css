@@ -5775,3 +5775,113 @@ a.ticon { text-decoration: none; }
   .theme-sticky { transition: none; }
   .theme-seed, .theme-seg span { transition: none; }
 }
+
+/* ============================================================================
+   名片改版（B-003，2026-12-04，docs/14 §14.6.4「名片改版」）
+   ① 头像去拱形背景 → 纯圆形；② 姓名+头像包一层圆角卡（层次感，随主题）；
+   ③ 身份标签改成圆角药丸（声部 / 乐器 / 职务 / 在团状态，同值同色、跨类可重复）；
+   ④ 统计三格改成「类型在上、值在下」；⑤ 手机端 ≤640px 纵向堆叠，不许挤在一起。
+   ============================================================================ */
+
+/* ⑤ 标签色板：浅色 / 深色各一套（fg + 底色成对给，不依赖 color-mix，老 WebView 也认） */
+:root {
+  --tag-1:#1F6F5C; --tag-1-bg:#E9F2EE;
+  --tag-2:#7A5A2E; --tag-2-bg:#F5EFE3;
+  --tag-3:#4C5A86; --tag-3-bg:#ECEEF6;
+  --tag-4:#8A4C55; --tag-4-bg:#F7E9EB;
+  --tag-5:#2F6B78; --tag-5-bg:#E6F1F3;
+  --tag-6:#6A6A4E; --tag-6-bg:#F1F1E8;
+  --tag-ok:#2F7D5B;   --tag-ok-bg:#E7F2EC;
+  --tag-warn:#8A6A1F; --tag-warn-bg:#F6EFDD;
+  --tag-mute:#6B6B6B; --tag-mute-bg:#EDEDED;
+  --tag-cool:#3F628A; --tag-cool-bg:#E9EFF6;
+}
+html[data-theme="dark"] {
+  --tag-1:#7FC9B4; --tag-1-bg:#16302A;
+  --tag-2:#D6B579; --tag-2-bg:#2C2418;
+  --tag-3:#A3B0E0; --tag-3-bg:#1E2233;
+  --tag-4:#E0A0A8; --tag-4-bg:#2E1F22;
+  --tag-5:#83C6D2; --tag-5-bg:#182A2E;
+  --tag-6:#C9C9A6; --tag-6-bg:#26261C;
+  --tag-ok:#8FD3B2;   --tag-ok-bg:#16302A;
+  --tag-warn:#E0C57F; --tag-warn-bg:#2C2418;
+  --tag-mute:#B9B9B9; --tag-mute-bg:#242424;
+  --tag-cool:#9FC2E6; --tag-cool-bg:#1B2633;
+}
+
+/* ① 头像：去掉拱形底与边框，只剩圆形头像本身 */
+.pn-portrait {
+  height: auto;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+/* ② 姓名 + 头像的圆角卡：底色比页面低一档，随主题/日夜自动变 */
+.pn-lead {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: var(--sp5);
+}
+
+/* ③ 标签行：圆角药丸，允许换行 */
+.pn-tags, .pf-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: var(--sp3) 0 0;
+}
+.pn-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: var(--fs-meta);
+  line-height: 1.7;
+  white-space: nowrap;
+  color: var(--t, var(--ink-2));
+  background: var(--tb, transparent);
+}
+.pn-tag.c1 { --t: var(--tag-1); --tb: var(--tag-1-bg); }
+.pn-tag.c2 { --t: var(--tag-2); --tb: var(--tag-2-bg); }
+.pn-tag.c3 { --t: var(--tag-3); --tb: var(--tag-3-bg); }
+.pn-tag.c4 { --t: var(--tag-4); --tb: var(--tag-4-bg); }
+.pn-tag.c5 { --t: var(--tag-5); --tb: var(--tag-5-bg); }
+.pn-tag.c6 { --t: var(--tag-6); --tb: var(--tag-6-bg); }
+.pn-tag.st-ACTIVE   { --t: var(--tag-ok);   --tb: var(--tag-ok-bg); }
+.pn-tag.st-PAUSED   { --t: var(--tag-warn); --tb: var(--tag-warn-bg); }
+.pn-tag.st-LEFT     { --t: var(--tag-mute); --tb: var(--tag-mute-bg); }
+.pn-tag.st-GRADUATED{ --t: var(--tag-cool); --tb: var(--tag-cool-bg); }
+
+/* ④ 三格统计：类型文字在上、值在下 */
+.pn-journey-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pn-stat-lab {
+  display: block;
+  margin: 0 0 var(--sp2);
+  font-size: var(--fs-meta);
+  color: var(--ink-2);
+}
+.pn-journey-grid > div > strong {
+  display: block;
+}
+
+/* ⑤ 手机端：统计改纵向堆叠，头像缩小，卡片留白收紧——不许挤成一团或横向溢出 */
+@media (max-width: 640px) {
+  .pn-lead {
+    grid-template-columns: minmax(0, 1fr) 76px;
+    gap: var(--sp4);
+    padding: var(--sp4);
+  }
+  .pn-avatar { width: 76px; height: 76px; font-size: 38px; }
+  .pn-journey-grid { grid-template-columns: 1fr; gap: var(--sp4); }
+  .pn-journey-grid > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding-left: 0;
+    padding-top: var(--sp4);
+  }
+  .pn-journey-grid > div > strong { font-size: 26px; }
+}

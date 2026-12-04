@@ -36,10 +36,10 @@
 <div class="pn-workspace" id="pn-workspace" hidden>
   <article class="pn-preview" id="pf-card" aria-label="我的名片预览">
     <div class="pn-card-heading"><span>团员名片</span><span id="preview-mode">已保存资料</span></div>
-    <div class="pn-lead"><div class="pn-identity"><p id="big-tags" class="pn-tags"></p><h2 id="big-name"></h2></div><div class="pn-portrait"><div id="big-av" class="pn-avatar"></div></div></div>
+    <div class="pn-lead"><div class="pn-identity"><h2 id="big-name"></h2><div id="big-tags" class="pn-tags"></div></div><div class="pn-portrait"><div id="big-av" class="pn-avatar"></div></div></div>
     <section class="pn-signature"><h3>个人简介</h3><p id="big-intro"></p></section>
     <div class="pn-mini-details"><span id="mini-birthday"></span><span id="mini-contact"></span></div>
-    <section class="pn-journey"><h3>与乐团同行</h3><div class="pn-journey-grid"><div><strong id="big-joined">—</strong><span>入团年份</span></div><div><strong><b id="showcase-n">—</b><small> 场</small></strong><span>参演专场</span></div></div></section>
+    <section class="pn-journey"><div class="pn-journey-grid"><div><span class="pn-stat-lab" id="joined-lab">入团日期</span><strong id="big-joined">—</strong></div><div><span class="pn-stat-lab">与乐团同行</span><strong><b id="stay-days">—</b><small> 天</small></strong></div><div><span class="pn-stat-lab">参演演出</span><strong><b id="concert-n">—</b><small> 场</small></strong></div></div></section>
     <section class="pn-basic"><h3>基础资料</h3><dl><div><dt>生日</dt><dd id="big-birthday">未填</dd></div><div><dt>联系方式</dt><dd id="big-contact">未填</dd></div></dl></section>
   </article>
   <section class="pn-editor" id="pf-edit" aria-label="编辑名片" hidden>
@@ -84,6 +84,21 @@ let lastAv = undefined, lastFrame = undefined;   // 输入简介 / 联系方式�
 const el = id => document.getElementById(id);
 const saveMotion = BAND.dots(el('save'), { busy:'正在保存', success:'已保存', error:'保存失败' });
 function monthDay(v) { const m=String(v||'').match(/^\d{4}-(\d{2})-(\d{2})/); return m?m[1]+'-'+m[2]:''; }
+/* 入团日期与天数（B-003，docs/14 §14.6.4）：有具体日期写「YYYY 年 M 月」，只有年份写「YYYY 年」；
+   无具体日期时，天数从该年 9 月 1 日起算（"入团年份"就是那时候开学的意思）。 */
+function paintJourney(joinedAt) {
+  const out=el('big-joined'), days=el('stay-days'), lab=el('joined-lab');
+  if(!out) return;
+  if(!joinedAt){ out.textContent='—'; if(days) days.textContent='—'; if(lab) lab.textContent='入团日期'; return; }
+  const s=String(joinedAt), y=Number(s.slice(0,4)), m=Number(s.slice(5,7)), d=Number(s.slice(8,10));
+  const yearOnly = m===1 && d===1;                    // 只有年份的行按 1 月 1 日存
+  if(lab) lab.textContent = yearOnly ? '入团年份' : '入团日期';
+  out.innerHTML = yearOnly ? `${y}<small> 年</small>` : `${y}<small> 年</small> ${m}<small> 月</small>`;
+  if(days){
+    const from = yearOnly ? Date.UTC(y, 8, 1) : Date.UTC(y, m-1, d);
+    days.textContent = String(Math.max(0, Math.floor((Date.now() - from) / 86400000)));
+  }
+}
 function draft() { return { avatar:picked,avatarFrame:pickedFrame,intro:el('f-intro').value,contact:el('f-contact').value,birthday:el('f-birthday').value||null }; }
 function renderCard() {
   if (!profile) return;
@@ -93,12 +108,12 @@ function renderCard() {
     lastAv=v.avatar;lastFrame=v.avatarFrame;
   }
   el('big-name').textContent=profile.name;
-  el('big-tags').textContent=BAND.identityTags(profile);
+  BAND.paintIdentityTags(el('big-tags'),profile);
   el('big-intro').textContent=v.intro||'留一句话，介绍此刻的自己。';
   el('big-intro').classList.toggle('pn-empty',!v.intro);
   el('big-birthday').textContent=monthDay(v.birthday)||'未填';
   el('big-contact').textContent=v.contact||'未填';
-  el('big-joined').textContent=profile.joinedAt?String(profile.joinedAt).slice(0,4):'—';
+  paintJourney(profile.joinedAt);
   el('mini-birthday').textContent='生日 '+(monthDay(v.birthday)||'未填');
   el('mini-contact').textContent=v.contact||'联系方式未填';
   el('preview-mode').textContent=editing?'草稿预览':'已保存资料';
@@ -228,7 +243,7 @@ async function load() {
   profile=await BAND.must('/api/me/profile');await BAND.frames();fillForm();el('pn-workspace').hidden=false;
   const honorary=me.role==='HONORARY';el('edit-entry').hidden=honorary;el('admin-note').hidden=honorary;el('honorary-note').hidden=!honorary;
   BAND.navigation.setGuard(canLeave,()=>editing&&(saveMotion.isBusy()||changedFields().length>0));
-  await BAND.mountShowcaseCount(el('showcase-n'),profile.id);
+  await BAND.mountShowcaseCount(null,profile.id,el('concert-n'));
 }
 load().catch(()=>{el('pn-status').textContent='个人资料暂时无法加载，请稍后刷新。';});
 </script>

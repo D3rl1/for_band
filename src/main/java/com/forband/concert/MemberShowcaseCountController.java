@@ -30,6 +30,8 @@ public class MemberShowcaseCountController {
 
     @GetMapping("/{id}/showcase-count")
     public ApiResponse<MemberShowcaseCount> count(@PathVariable long id) {
-        return ApiResponse.ok(new MemberShowcaseCount(showcaseService.memberShowcaseCount(id)));
+        return ApiResponse.ok(new MemberShowcaseCount(
+                showcaseService.memberShowcaseCount(id),
+                showcaseService.memberConcertCount(id)));
     }
 }

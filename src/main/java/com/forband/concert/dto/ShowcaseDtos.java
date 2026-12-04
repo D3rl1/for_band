@@ -68,6 +68,6 @@ public final class ShowcaseDtos {
      * ⚠️ **别人也能看**（团员主页）⇒ 这里**只有这一个数**，不许顺手把出勤率之类搬进来。
      * ⚠️ **0 就回 0**（不是 404 / 不是 null）——"一场没参演过"是个**事实**。
      */
-    public record MemberShowcaseCount(long count) {
+    public record MemberShowcaseCount(long count, long concertCount) {
     }
 }

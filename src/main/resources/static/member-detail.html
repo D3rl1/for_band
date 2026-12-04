@@ -111,7 +111,7 @@ async function load() {
   const m = await BAND.must('/api/members/' + encodeURIComponent(id || ''));
   BAND.paintAvatar(el('big-av'), m);
   el('big-name').textContent = m.name;
-  el('big-tags').textContent = BAND.identityTags(m);
+  BAND.paintIdentityTags(el('big-tags'), m);
   await BAND.mountShowcaseCount(el('showcase-n'), m.id);
 
   // ⚠️ **前端不自己判角色**（docs/14 §14.6.4）：服务端裁完什么就显示什么。
