@@ -588,21 +588,95 @@ const BAND = {
     member.joinedAt ? `${member.joinedAt.slice(0, 4)} 年入团` : null,
   ].filter(Boolean).join(' · '),
 
+  /** 名片上的三枚标签（声部 / 乐器 / 职务）——`docs/14` §14.6.4「名片改版」。 */
+  identityTagList: (member) => [
+    member.sectionName ? { kind: 'section', text: member.sectionName } : null,
+    member.instrument ? { kind: 'instrument', text: member.instrument } : null,
+    member.role ? { kind: 'role', text: BAND.roleLabel(member.role) } : null,
+    member.status ? { kind: 'status', key: member.status, text: BAND.statusLabel(member.status) } : null,
+  ].filter(Boolean),
+
+  /**
+   * 把三枚标签画进 `host`（圆角药丸）：**同一个值永远同一色**，跨类撞色允许。
+   * 三个分类各带一个色相偏移（0 / 2 / 4），降低"同一张卡上三枚同色"的概率。
+   */
+  paintIdentityTags: (host, member) => {
+    if (!host) {
+      return;
+    }
+    const offset = { section: 0, instrument: 2, role: 4 };
+    const hue = (kind, text) => {
+      let h = 0;
+      for (const ch of String(text)) {
+        h = (h * 31 + ch.codePointAt(0)) >>> 0;
+      }
+      return (h + (offset[kind] || 0)) % 6;
+    };
+    host.textContent = '';
+    BAND.identityTagList(member).forEach((it) => {
+      const span = document.createElement('span');
+      span.className = it.kind === 'status' ? ('pn-tag st-' + it.key) : ('pn-tag c' + (hue(it.kind, it.text) + 1));
+      span.textContent = it.text;
+      host.appendChild(span);
+    });
+  },
+
+  /**
+   * 入团日期 / 天数（`docs/14` §14.6.4「名片改版」）：有具体日期写「YYYY 年 M 月」，只有年份写「YYYY 年」；
+   * 无具体日期时天数从该年 **9 月 1 日**起算。个人页与他人主页**共用这一个函数**（同 `identityTags` 的规矩）。
+   * ⚠️ 别人看主页时接口只把 `joinedAt` 给到年份（`docs/13` §13.3②），所以必须认「四位数年份」这种输入。
+   */
+  paintJoined: (joinedEl, daysEl, labEl, joinedAt) => {
+    if (!joinedEl) {
+      return;
+    }
+    if (!joinedAt) {
+      joinedEl.textContent = '—';
+      if (daysEl) { daysEl.textContent = '—'; }
+      if (labEl) { labEl.textContent = '入团日期'; }
+      return;
+    }
+    const s = String(joinedAt);
+    const y = Number(s.slice(0, 4));
+    const m = Number(s.slice(5, 7));
+    const d = Number(s.slice(8, 10));
+    const yearOnly = !m || !d || (m === 1 && d === 1);
+    if (labEl) {
+      labEl.textContent = yearOnly ? '入团年份' : '入团日期';
+    }
+    joinedEl.innerHTML = yearOnly ? `${y}<small> 年</small>` : `${y}<small> 年</small> ${m}<small> 月</small>`;
+    if (daysEl) {
+      const from = yearOnly ? Date.UTC(y, 8, 1) : Date.UTC(y, m - 1, d);
+      daysEl.textContent = String(Math.max(0, Math.floor((Date.now() - from) / 86400000)));
+    }
+  },
+
   /**
    * 「参演过 N 场专场」（`docs/14` §14.6.4「个人页」第 6 条，`交接单 #117`）。
    * ⚠️ **`profile.html` 与 `member-detail.html` 共用这一个函数**（与 `identityTags` 同一条规矩：
    * 两处各写一份必然飘）。调用方只负责给出那个 `<b>` 与 memberId。
    * ⚠️ 拉不到才写 `—`；**服务端回的 0 就照实显示 `0`**（"一场没参演过"是个事实）。
    */
-  async mountShowcaseCount(el, memberId) {
-    if (!el) {
+  async mountShowcaseCount(el, memberId, concertEl) {
+    if (!el && !concertEl) {
       return;
     }
     try {
       const d = await this.must('/api/members/' + encodeURIComponent(memberId) + '/showcase-count');
-      el.textContent = String(d.count);
+      if (el) {
+        el.textContent = String(d.count);
+      }
+      // 名片第三个格子要的是「参演演出」（含专场与其他演出；docs/14 §14.6.4）
+      if (concertEl) {
+        concertEl.textContent = String(d.concertCount ?? '—');
+      }
     } catch (e) {
-      el.textContent = '—';   // toast 已弹；这里只是别让那一格空着
+      if (el) {
+        el.textContent = '—';   // toast 已弹；这里只是别让那一格空着
+      }
+      if (concertEl) {
+        concertEl.textContent = '—';
+      }
     }
   },
 

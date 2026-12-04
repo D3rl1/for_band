@@ -54,7 +54,8 @@ class MemberShowcaseCountTests extends IntegrationTestBase {
         // ⚠️ 一场没参演过 ⇒ **回 0**（不是 404、不是 null）——"一场没参演过"是个事实
         api(memberAToken, "GET", "/api/members/" + memberAId + "/showcase-count", null)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.count").value(0));
+                .andExpect(jsonPath("$.data.count").value(0))
+                .andExpect(jsonPath("$.data.concertCount").value(0));
 
         long s1 = showcase("专场一", "2024-06-01");
         long s2 = showcase("专场二", "2025-06-01");
@@ -69,7 +70,9 @@ class MemberShowcaseCountTests extends IntegrationTestBase {
         // 参演了 3 场、其中只有 2 场是专场 ⇒ 数 2
         api(memberAToken, "GET", "/api/members/" + memberAId + "/showcase-count", null)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.count").value(2));
+                .andExpect(jsonPath("$.data.count").value(2))
+                // 参演演出 = 全部 3 场（专场 2 + 普通演出 1）
+                .andExpect(jsonPath("$.data.concertCount").value(3));
     }
 
     @Test
@@ -79,9 +82,11 @@ class MemberShowcaseCountTests extends IntegrationTestBase {
         // ⚠️ 乙既不是管理员也不是甲本人 —— 照样看得到（这块本来就是给别人看团员主页用的）
         api(memberBToken, "GET", "/api/members/" + memberAId + "/showcase-count", null)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.count").value(1));
+                .andExpect(jsonPath("$.data.count").value(1))
+                .andExpect(jsonPath("$.data.concertCount").value(1));
         // 而乙自己没参演过 ⇒ 0
         api(memberBToken, "GET", "/api/members/" + memberBId + "/showcase-count", null)
-                .andExpect(jsonPath("$.data.count").value(0));
+                .andExpect(jsonPath("$.data.count").value(0))
+                .andExpect(jsonPath("$.data.concertCount").value(0));
     }
 }

@@ -9,7 +9,7 @@ import java.time.LocalDate;
  * 姓名 / 声部 / 乐器 / 角色 / 学号是**只读**的（页面上有一行说明：由管理员维护），
  * 所以请求体里**刻意没有这几个字段**：传了也进不来。
  */
-public record MemberProfileView(long id, String name, String account, String role,
+public record MemberProfileView(long id, String name, String account, String role, String status,
                                 String sectionName, String instrument, String studentNo,
                                 /** 入团年份要显示在头部标签行里，且**与个人栏浮层同源**（docs/14 §14.6.4）。 */
                                 LocalDate joinedAt,

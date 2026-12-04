@@ -122,7 +122,8 @@ public class MemberService {
     public MemberProfileView profileOf(long memberId) {
         Member member = memberLookup.requireMember(memberId);
         return new MemberProfileView(member.getId(), member.getName(), member.getAccount(),
-                member.getRole(), sectionLookup.sectionNameOf(member.getSectionId()), member.getInstrument(),
+                member.getRole(), member.getStatus(), sectionLookup.sectionNameOf(member.getSectionId()),
+                member.getInstrument(),
                 member.getStudentNo(), member.getJoinedAt(), member.getAvatar(),
                 member.getAvatarFrame(), member.getIntro(),
                 member.getContact(), member.getBirthday());

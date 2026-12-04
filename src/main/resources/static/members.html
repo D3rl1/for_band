@@ -84,13 +84,13 @@ function personCard(m) {
   const name = document.createElement('span');
   name.className = 'mb-name';
   name.textContent = m.name;
-  const line = document.createElement('span');
-  line.className = 'mb-line';
-  line.textContent = [m.sectionName, m.instrument, BAND.roleLabel(m.role)].filter(Boolean).join(' · ');
-  const contact = document.createElement('span');
-  contact.className = 'mb-contact';
-  contact.textContent = [(m.account ? '@' + m.account : '—'), (m.phone || '—')].join(' · ');
-  idWrap.append(name, line, contact);
+  const handle = document.createElement('span');
+handle.className = 'mb-handle';
+handle.textContent = m.account ? '@' + m.account : '';
+const tags = document.createElement('span');
+tags.className = 'mb-tags';
+BAND.paintIdentityTags(tags, m);
+idWrap.append(name, handle, tags);
 
   const right = document.createElement('span');
   right.className = 'mb-right';
@@ -100,14 +100,12 @@ function personCard(m) {
     you.textContent = '你';
     right.appendChild(you);
   }
-  const st = document.createElement('span');
-  st.className = 'mb-st' + (m.status === 'ACTIVE' ? ' ok' : '');
-  st.textContent = BAND.statusLabel(m.status);
+  
   const chev = document.createElement('span');
   chev.className = 'mb-chev';
   chev.setAttribute('aria-hidden', 'true');
   chev.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 5l7 7-7 7"/></svg>';
-  right.append(st, chev);
+  right.append(chev);
 
   a.append(av, idWrap, right);
   return a;

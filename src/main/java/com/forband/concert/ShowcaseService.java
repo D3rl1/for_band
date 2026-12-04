@@ -77,6 +77,24 @@ public class ShowcaseService {
                 .in(Concert::getId, concertIds));
     }
 
+    /**
+     * 参演过的**全部**演出场数（专场、大学生艺术节等所有 `concert_cast` 记录；`docs/14` §14.6.4「个人页」）。
+     * <p>
+     * ⚠️ 与 {@link #memberShowcaseCount} 的区别只有一处：**不加 `is_showcase` 过滤**。
+     * ⚠️ **0 就是 0**，与"没参演过"是事实、不回 null。
+     */
+    public long memberConcertCount(long memberId) {
+        List<Long> concertIds = castMapper.selectList(new LambdaQueryWrapper<ConcertCast>()
+                        .eq(ConcertCast::getMemberId, memberId)
+                        .select(ConcertCast::getConcertId))
+                .stream().map(ConcertCast::getConcertId).distinct().toList();
+        if (concertIds.isEmpty()) {
+            return 0;
+        }
+        return concertMapper.selectCount(new LambdaQueryWrapper<Concert>()
+                .in(Concert::getId, concertIds));
+    }
+
     // ---------- 展示侧（登录即可，含荣誉团员） ----------
 
     /** 时间线：`is_showcase = 1` 的专场按年份聚合；年份升序；**没有图的年份不出现**。 */
