@@ -82,9 +82,12 @@
     <div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>在团天数</div>
     <p class="v" id="n-days" data-count>—</p>
   </div>
-  <div class="ev-stat warn" id="todo-cell">
-    <div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h11l3 3v13H5Z"/><path d="M8 4v5h7"/></svg>待办</div>
-    <p class="v"><span id="todo-big" data-count>0</span><small id="todo-note" hidden></small></p>
+  <div class="ev-todo-wrap" id="todo-wrap">
+    <button type="button" class="ev-stat warn ev-todo-link" id="todo-cell" aria-haspopup="true" aria-expanded="false" aria-controls="todo-pop">
+      <div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h11l3 3v13H5Z"/><path d="M8 4v5h7"/></svg>待办</div>
+      <p class="v"><span id="todo-big" data-count>0</span><small id="todo-note" hidden></small></p>
+    </button>
+    <div class="ev-todo-pop" id="todo-pop" role="menu" aria-label="待办事项" hidden></div>
   </div>
   <div class="ev-stat ev-tools">
     <div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-5.6 5.6 1.4 1.4 5.6-5.6a4 4 0 0 0 5.4-5.4l-2.3 2.3-1.8-1.8Z"/></svg>工具</div>
@@ -204,29 +207,92 @@ function renderHero(list) {
   }
 }
 
-/* ---------- 待审批整格直达（#254，docs/14 §14.6.4） ---------- */
-/** 审批角色的「请假待我审批」整格换成**原生链接**（`#254`）：
- *  · 用真 `<a href>`——Tab / Enter / 中键 / 新标签都走浏览器原生行为，别绑 div 的 onclick；
- *  · 链接存不存在**只看角色**，不看条数：0 条 / 加载中 / 取数失败时审批角色照样能进；
- *  · 在 `BAND.alive()` 之前换（本函数由 load() 在 alive 前调用），数字滚动仍能认领新节点。 */
-function linkTodoCell() {
-  const cell = document.getElementById('todo-cell');
-  if (!cell || cell.tagName === 'A') return;
-  const a = document.createElement('a');
-  a.id = 'todo-cell';
-  a.className = cell.className + ' ev-todo-link';
-  a.href = '/approve-leave.html';
-  while (cell.firstChild) a.appendChild(cell.firstChild);
-  cell.replaceWith(a);
+/* ---------- 「我的」三个数 + 待办 ---------- */
+let todoCloseTimer = 0;
+
+function setTodoPopOpen(open) {
+  const btn = document.getElementById('todo-cell');
+  const pop = document.getElementById('todo-pop');
+  if (!btn || !pop) return;
+  if (todoCloseTimer) { clearTimeout(todoCloseTimer); todoCloseTimer = 0; }
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) {
+    pop.hidden = false;
+    void pop.offsetWidth;
+    requestAnimationFrame(() => pop.classList.add('open'));
+  } else {
+    pop.classList.remove('open');
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) { pop.hidden = true; return; }
+    todoCloseTimer = setTimeout(() => { pop.hidden = true; todoCloseTimer = 0; }, 190);
+  }
 }
 
-/* ---------- 「我的」三个数 + 待办 ---------- */
+function buildTodoOpt({ title, sub, badge, hasTodo, href }) {
+  const el = document.createElement(href ? 'a' : 'div');
+  el.className = 'ev-todo-opt' + (href ? '' : ' is-muted');
+  if (href) {
+    el.href = href;
+    el.setAttribute('role', 'menuitem');
+    el.addEventListener('click', () => setTodoPopOpen(false));
+  }
+  const tx = document.createElement('span');
+  tx.className = 'ev-todo-opt-tx';
+  const b = document.createElement('b');
+  b.textContent = title;
+  const sm = document.createElement('small');
+  sm.textContent = sub;
+  tx.append(b, sm);
+  el.appendChild(tx);
+
+  if (badge !== null && badge !== undefined) {
+    const n = document.createElement('span');
+    n.className = 'ev-todo-opt-n' + (hasTodo ? ' has' : '');
+    n.textContent = String(badge);
+    el.appendChild(n);
+  }
+  if (href) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'ev-todo-opt-go');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('aria-hidden', 'true');
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', 'M9 6l6 6-6 6');
+    svg.appendChild(p);
+    el.appendChild(svg);
+  }
+  return el;
+}
+
+(function bindTodoPop() {
+  const wrap = document.getElementById('todo-wrap');
+  const btn = document.getElementById('todo-cell');
+  const pop = document.getElementById('todo-pop');
+  if (!wrap || !btn || !pop) return;
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = btn.getAttribute('aria-expanded') === 'true';
+    setTodoPopOpen(!isOpen);
+  });
+  document.addEventListener('click', (e) => {
+    if (!wrap.contains(e.target) && btn.getAttribute('aria-expanded') === 'true') setTodoPopOpen(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && btn.getAttribute('aria-expanded') === 'true') {
+      setTodoPopOpen(false);
+      btn.focus();
+    }
+  });
+})();
+
 /** 「我的」那三个数（docs/14 §14.6.4 九·b，交接单 #117）。
  *  ⚠️ 值**直接写终态**：数字滚动会自己从 0 滚上去（ALIVE.play 读元素原文当终值）；
  *  拿不到的写 `—`（specOf 认不出数字 ⇒ 不数，也不会被滚成 0）。 */
 async function renderMineAndTodo(me) {
   const approver = NAV_ROLES.approver.includes(me.role);   // 复用侧栏「请假审批」的同一份角色表
-  if (approver) linkTodoCell();   // 角色一确定就直通，不等任何取数（#254 验收：0 条 / 失败也可进）
   try {
     const [rec, sum] = await Promise.all([
       BAND.must(`/api/recordings?memberId=${me.id}&size=1`),
@@ -244,14 +310,62 @@ async function renderMineAndTodo(me) {
 
   const big = document.getElementById('todo-big');
   const note = document.getElementById('todo-note');
+  const pop = document.getElementById('todo-pop');
   const scope = approver ? 'needsMe' : 'mine';
-  try {
-    const d = await BAND.must(`/api/leave-requests?scope=${scope}&status=PENDING&size=50`);
-    big.textContent = String(d.total);
-    note.hidden = false;
-    note.textContent = approver ? '请假待我审批' : '我的请假待审批';
-  } catch (e) {
-    big.textContent = '0';
+  const hasRecDuty = me.role !== 'HONORARY' && me.status !== 'PAUSED' && !!me.sectionId;
+
+  const [leaveRes, assignRes] = await Promise.allSettled([
+    BAND.must(`/api/leave-requests?scope=${scope}&status=PENDING&size=50`),
+    hasRecDuty ? BAND.must('/api/recordings/assignments/current') : Promise.resolve([]),
+  ]);
+
+  const leaveCount = leaveRes.status === 'fulfilled' && leaveRes.value
+    ? Number(leaveRes.value.total || 0)
+    : 0;
+  const recTodoCount = hasRecDuty && assignRes.status === 'fulfilled' && Array.isArray(assignRes.value)
+    ? assignRes.value.filter((a) => a && !a.linked).length
+    : 0;
+
+  big.textContent = String(leaveCount + recTodoCount);
+  note.hidden = false;
+  note.textContent = hasRecDuty
+    ? `请假 ${leaveCount} · 录音 ${recTodoCount}`
+    : (approver ? '请假待我审批' : '我的请假待审批');
+
+  if (pop) {
+    pop.textContent = '';
+    pop.appendChild(buildTodoOpt({
+      title: approver ? '请假待我审批' : '我的请假待审批',
+      sub: approver ? '前往审批待处理请假' : '查看请假与出勤记录',
+      badge: leaveCount,
+      hasTodo: leaveCount > 0,
+      href: approver ? '/approve-leave.html' : '/my-attendance.html',
+    }));
+    if (me.status === 'PAUSED') {
+      pop.appendChild(buildTodoOpt({
+        title: '本周录音作业',
+        sub: '休团期间免交',
+        badge: '免',
+        hasTodo: false,
+        href: null,
+      }));
+    } else if (hasRecDuty) {
+      pop.appendChild(buildTodoOpt({
+        title: '本周录音作业',
+        sub: '去录制或上传本周作业',
+        badge: recTodoCount,
+        hasTodo: recTodoCount > 0,
+        href: '/recordings.html',
+      }));
+    } else {
+      pop.appendChild(buildTodoOpt({
+        title: '本周录音作业',
+        sub: '不参与本周作业',
+        badge: null,
+        hasTodo: false,
+        href: null,
+      }));
+    }
   }
 }
 

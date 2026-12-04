@@ -5,6 +5,8 @@
 
 ## 2026-12
 
+- 2026-12-04｜录音管理视图接通头像与头像框：`RecordingAssignmentDtos.ManageMemberView` 与 `RecordingAssignmentService` 补齐 `avatar` / `avatarFrame` 字段，`recordings.js` 的 `.rm-av` 改走 `BAND.paintAvatar`；`RecordingAssignmentTests` 16/16、`spec_check.py` 0 不一致｜`docs/08-练习录音与文件存储.md`、`src/main/java/com/forband/recording/dto/RecordingAssignmentDtos.java`、`src/main/java/com/forband/recording/RecordingAssignmentService.java`、`src/main/resources/static/recordings.js`
+- 2026-12-04｜修复名册与团员编辑头像框渲染问题，并将本周录音作业纳入活动页「待办」格：延后 `band-media.js` 的 `cleanupFrames()` 至下一帧回收避免 `members.html` 离屏批量建卡互相误杀；修复 `star-butterfly` 初始 `intro=0` 导致视口外首绘空白及浅色小头像（`.av-sm`）白底对比不足问题；`events.html` 待办格合并请假待批与本周未交录音作业总数，保持整格可点并平滑展开双项选择浮层（`spec_check.py` 0 不一致，Playwright 探针核验通过）｜`docs/14-前端资源与样式规范.md`、`src/main/resources/static/band-media.js`、`src/main/resources/static/events.html`、`src/main/resources/static/band.css`
 - 2026-12-04｜#270 新增「蝶与星（`star-butterfly`）」Canvas 动态头像框：生成 `assets/still.webp` 预览图并登记 `manifest.json` / `SOURCE.md`，`band.css` 增加 `.band-avatar-frame--center`，`band-media.js` 拆分 `mountAvatarFrame` 并接入离屏珠光白蝶渲染器与惊蝶互动（`destroy()` 解绑监听、`html[data-theme="dark"]` 适配）；`mvn test` 327/327、`spec_check.py` 0 不一致｜`docs/14-前端资源与样式规范.md`、`src/main/resources/static/band-media.js`、`src/main/resources/static/band.css`、`src/main/resources/static/vendor/avatar-frames/manifest.json`、`src/test/java/com/forband/member/ProfileTests.java`
 
 ## 2026-11

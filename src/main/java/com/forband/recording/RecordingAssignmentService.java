@@ -248,6 +248,8 @@ public class RecordingAssignmentService {
             Member member = members.get(memberId);
             rows.add(new ManageMemberView(memberId,
                     member == null ? "已离团成员" : member.getName(),
+                    member == null ? null : member.getAvatar(),
+                    member == null ? null : member.getAvatarFrame(),
                     state, done, total, isExpected ? unlinked : 0, rowsOfRecordings));
         }
         String name = section == null ? (sectionId == null ? "未分声部" : "未知声部") : section.getName();
