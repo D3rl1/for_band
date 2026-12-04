@@ -219,7 +219,7 @@ el('pn-form').addEventListener('submit',async e=>{
   let updated;
   try { updated=await BAND.must('/api/me/profile',{method:'PUT',body}); }
   catch(err){saveMotion.fail();el('save-status').textContent='保存失败，草稿已保留，可以重试。';}
-  if(updated){profile=updated;BAND.syncMe({avatar:updated.avatar,avatarFrame:updated.avatarFrame});fillForm();await saveMotion.success();el('save-status').textContent='已保存';BAND.toast('名片已保存','success');}
+  if(updated){profile=updated;await saveMotion.success();closeEdit();el('pn-status').textContent='名片已保存';}
   el('pn-fields').disabled=false;el('edit-cancel').disabled=false;document.querySelectorAll('[data-pn-tab]').forEach(b=>b.disabled=false);
 });
 window.addEventListener('beforeunload',e=>{if(!leaving&&editing&&changedFields().length){e.preventDefault();e.returnValue='';}});

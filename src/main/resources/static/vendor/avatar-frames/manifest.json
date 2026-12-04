@@ -8,14 +8,6 @@
       "file": "still.webp",
       "animated": true,
       "description": "无边落木萧萧下"
-    },
-    {
-      "id": "star-butterfly",
-      "name": "蝶与星",
-      "dir": "star-butterfly",
-      "file": "still.webp",
-      "animated": true,
-      "description": "星河欲转千帆舞"
     }
   ]
 }

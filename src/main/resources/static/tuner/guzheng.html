@@ -983,39 +983,6 @@ function playRef(freq) {
 /* ---------- 事件 ---------- */
 el.toggle.addEventListener('click', function () { running ? stop() : start(); });
 
-/* 切后台 / 锁屏后系统常挂起 AudioContext 或结束麦克风轨；回到前台自动恢复，免去手动重开。 */
-let resuming = false;
-async function resumeIfRunning() {
-  if (!running || resuming) return;
-  resuming = true;
-  try {
-    if (audioCtx && audioCtx.state !== 'running') {
-      try { await audioCtx.resume(); } catch (_) {}
-    }
-    const dead = !stream || stream.getAudioTracks().some(function (t) { return t.readyState === 'ended'; });
-    if (dead && audioCtx && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-      });
-      const src = audioCtx.createMediaStreamSource(stream);
-      const hp = audioCtx.createBiquadFilter();
-      hp.type = 'highpass'; hp.frequency.value = HPF_HZ; hp.Q.value = 0.707;
-      src.connect(hp); hp.connect(analyser);
-    }
-    lastVoice = performance.now();
-    showWd(false);
-    if (!raf) raf = requestAnimationFrame(loop);
-  } catch (_) {} finally {
-    resuming = false;
-  }
-}
-document.addEventListener('visibilitychange', function () {
-  if (document.visibilityState === 'visible') resumeIfRunning();
-});
-window.addEventListener('pageshow', function () { resumeIfRunning(); });
-window.addEventListener('focus', function () { resumeIfRunning(); });
-
 el.presets.addEventListener('click', function (e) {
   const b = e.target.closest('button[data-key]');
   if (!b || b.dataset.key === key) return;
