@@ -197,7 +197,7 @@ Object.assign(BAND, {
    * 给 `<img>` 加兜底会把这类错误静默吃掉，与那条验收直接冲突。
    */
   paintAvatar(el, member) {
-    this.cleanupFrames();   // 列表筛选 / 重绘会整块换 DOM：先回收已离屏的框实例，别让 RAF / observer 越积越多
+    this.scheduleCleanupFrames();   // 列表筛选 / 重绘会整块换 DOM：延后到本轮挂载完成后回收已离屏的框实例，避免批量离屏构建互相误杀
     const avatar = member && member.avatar;
     const item = avatar && this.avatarIndex ? this.avatarIndex.get(avatar) : undefined;
     const file = item ? this.avatarFile(item) : undefined;
@@ -261,6 +261,18 @@ Object.assign(BAND, {
         this.paintedFrames.delete(el);
       }
     }
+  },
+
+  /** 延后到下一帧（或微任务）回收离屏框，避免批量离屏创建卡片时前一张卡被后一张卡误杀。 */
+  scheduleCleanupFrames() {
+    if (this.frameCleanupRaf) return;
+    const run = () => {
+      this.frameCleanupRaf = 0;
+      this.cleanupFrames();
+    };
+    this.frameCleanupRaf = typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame(run)
+      : setTimeout(run, 0);
   },
 
   /** 头像框运行素材的图片缓存：同一个文件只加载一次，多个头像共用。 */
@@ -1040,7 +1052,7 @@ Object.assign(BAND, {
     const dustPool = Array.from({ length: 14 }, () => ({ active: false, x: 0, y: 0, vx: 0, vy: 0, age: 0, life: 0.65, size: 2.4 }));
 
     let disposed = false, paused = false, visible = true, raf = 0, previous = null, elapsed = 0;
-    let intro = (reduced && reduced.matches) ? 1 : 0;
+    let intro = 1;
     let exciteGoal = 0, excite = 0, ripple = 0, dustCooldown = 0;
 
     function organicFlap(b, t, boost) {
@@ -1090,6 +1102,13 @@ Object.assign(BAND, {
 
       ctx.save();
       ctx.globalAlpha = (0.92 + 0.08 * Math.sin(t * 1.1)) * introEase;
+      if (!isDark() && edge < 110) {
+        ctx.strokeStyle = 'rgba(110, 140, 188, 0.55)';
+        ctx.lineWidth = Math.max(18, 1000 / edge * 1.1);
+        ctx.beginPath();
+        ctx.arc(500, 500, 330, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.drawImage(isDark() ? assets.haloDark : assets.haloLight, 0, 0, 1000, 1000);
       ctx.restore();
 

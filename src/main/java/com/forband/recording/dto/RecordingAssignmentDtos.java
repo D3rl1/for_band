@@ -44,7 +44,8 @@ public final class RecordingAssignmentDtos {
      * 管理视图里的一个应录成员。当前周：`sections` 含全部应录成员（未交者 `recordings=[]`，
      * 前端靠它生成顶部未交名单）；历史周：只含当周有录音的人。
      */
-    public record ManageMemberView(long memberId, String name, String state, int doneCount,
+    public record ManageMemberView(long memberId, String name, String avatar, String avatarFrame,
+                                   String state, int doneCount,
                                    int totalCount, int unlinkedCount,
                                    List<RecordingRow> recordings) {
     }

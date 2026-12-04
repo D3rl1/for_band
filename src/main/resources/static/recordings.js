@@ -1110,13 +1110,14 @@ function buildWeekBlock(sec, opts) {
     person.innerHTML = `
       <button class="rm-p-btn" type="button" data-ptoggle="${bodyId}"
               aria-expanded="${pOpen}" aria-controls="${bodyId}">
-        <span class="rm-av" aria-hidden="true">${escHtml((m.name || '?').slice(0, 1))}</span>
+        <span class="rm-av" aria-hidden="true"></span>
         <span class="rm-name">${escHtml(m.name || '已离团成员')}</span>
         ${opts.historic ? '' : stateChip(m)}
         <span class="rm-p-meta">${recs.length} 条 · ${sumDur(recs)}${m.unlinkedCount && opts.hasAssignments ? ' · 未关联 ' + m.unlinkedCount : ''}</span>
         ${CHEV}
       </button>
       <div class="rm-body" id="${bodyId}" ${pOpen ? '' : 'hidden'}></div>`;
+    BAND.paintAvatar(person.querySelector('.rm-av'), m);
 
     const list = document.createElement('div');
     list.className = 'rc-recs rm-recs';
