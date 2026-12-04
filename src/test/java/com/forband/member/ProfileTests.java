@@ -112,16 +112,35 @@ class ProfileTests extends IntegrationTestBase {
         for (JsonNode item : frames) {
             String id = item.path("id").asText();
             String dir = item.path("dir").asText();
+            String preview = item.path("file").asText("still.webp");
             assertFalse(id.isBlank(), "每条都要有 id");
             assertFalse(dir.isBlank(), "每条都要有 dir");
             assertTrue(ids.add(id), "框 id 不能撞车：" + id);
-            for (String file : new String[]{"tree.webp", "still.webp",
-                    "leaf-1.webp", "leaf-2.webp", "leaf-3.webp", "leaf-4.webp", "leaf-5.webp"}) {
-                assertTrue(new ClassPathResource(
-                                "static/vendor/avatar-frames/" + dir + "/assets/" + file).exists(),
-                        "运行素材缺失：" + dir + "/assets/" + file);
+            assertTrue(new ClassPathResource(
+                            "static/vendor/avatar-frames/" + dir + "/assets/" + preview).exists(),
+                    "预览素材缺失：" + dir + "/assets/" + preview);
+            if ("autumn-wrap".equals(id)) {
+                for (String file : new String[]{"tree.webp", "still.webp",
+                        "leaf-1.webp", "leaf-2.webp", "leaf-3.webp", "leaf-4.webp", "leaf-5.webp"}) {
+                    assertTrue(new ClassPathResource(
+                                    "static/vendor/avatar-frames/" + dir + "/assets/" + file).exists(),
+                            "运行素材缺失：" + dir + "/assets/" + file);
+                }
             }
         }
+    }
+
+    @Test
+    void star_butterfly_avatar_frame_can_be_set_and_cleared() throws Exception {
+        api(memberAToken, "PUT", "/api/me/profile", "{\"avatarFrame\":\"star-butterfly\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.avatarFrame").value("star-butterfly"));
+        assertEquals("star-butterfly", jdbc.queryForObject(
+                "SELECT avatar_frame FROM member WHERE id = ?", String.class, memberAId));
+
+        api(memberAToken, "PUT", "/api/me/profile", "{\"clearAvatarFrame\":true}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.avatarFrame").doesNotExist());
     }
 
     @Test

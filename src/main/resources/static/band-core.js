@@ -616,6 +616,13 @@ const BAND = {
    * @returns {Promise<AudioContext|null>} running 的上下文；拿不到就 `null`
    */
   async ensureAudio() {
+    // iOS 16.4+/17+ 默认 audioSession 为 auto/ambient，会受静音键与系统压低音量影响；
+    // 节拍器是用户主动点击播放，切到 playback 可走外放全音量（已有 play-and-record 时不覆盖）。
+    try {
+      if (navigator.audioSession && (navigator.audioSession.type === 'auto' || navigator.audioSession.type === 'ambient')) {
+        navigator.audioSession.type = 'playback';
+      }
+    } catch (e) { /* 不支持的浏览器忽略 */ }
     if (!this._ac) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) {
@@ -648,23 +655,6 @@ const BAND = {
   /** `ensureAudio()` 失败原因的中文提示（含百度浏览器的站点声音设置路径）。 */
   audioIssueText() {
     const i = this._audioIssue || { kind: 'suspended' };
-    if (i.kind === 'compat') {
-      return '兼容模式没能播放点击音（' + (i.name || '被浏览器拦下') + '）。请再点一次「开始」；仍不行请检查媒体音量、静音和蓝牙耳机。';
-    }
-    const huaweiNext = this.isHarmonyNext();
-    if (huaweiNext) {
-      if (i.kind === 'no-ctor') {
-        return '鸿蒙 NEXT 的浏览器不支持网页音频（Web Audio）。请点「改用兼容模式」继续。';
-      }
-      if (i.kind === 'ctor' || i.kind === 'tick') {
-        const what = i.kind === 'ctor' ? '音频初始化失败' : '音频节点创建失败';
-        return '鸿蒙 NEXT ' + what + '（' + (i.name || '未知错误') + '）。请点「改用兼容模式」再试。';
-      }
-      if (i.kind === 'resume' && i.name && i.name !== 'NotAllowedError') {
-        return '鸿蒙 NEXT 音频没能启动（' + i.name + '）。请点「改用兼容模式」再试；也可检查媒体音量、蓝牙和站点声音权限。';
-      }
-      return '鸿蒙 NEXT 的浏览器没有启动网页音频（被挂起）。请点「改用兼容模式」继续；也可检查媒体音量、蓝牙和站点声音权限。';
-    }
     // 官方 App 没有地址栏和站点声音权限，浏览器那套出路在里面不存在
     const inApp = /ForBandApp\//i.test(navigator.userAgent);
     if (i.kind === 'no-ctor') {
@@ -722,90 +712,41 @@ const BAND = {
         Promise.resolve(ac.resume()).catch(() => {});
       }
       const t = Math.max(when || 0, ac.currentTime);
+      // 懒建每上下文的节拍器母线：增益提升 + 限幅器，让 iOS 小扬声器在不削波的前提下响度更足
+      if (!ac._metroOut) {
+        if (typeof ac.createDynamicsCompressor === 'function') {
+          const boost = ac.createGain();
+          boost.gain.value = 1.5;
+          const comp = ac.createDynamicsCompressor();
+          comp.threshold.value = -6;
+          comp.knee.value = 6;
+          comp.ratio.value = 12;
+          comp.attack.value = 0.001;
+          comp.release.value = 0.05;
+          boost.connect(comp);
+          comp.connect(ac.destination);
+          ac._metroOut = boost;
+        } else {
+          ac._metroOut = ac.destination;
+        }
+      }
       const osc = ac.createOscillator();
       const gain = ac.createGain();
-      osc.type = 'sine';
+      // triangle 带奇次泛音，比纯正弦更容易穿透手机小扬声器（尤其 iOS 无系统 DRC 时）
+      osc.type = 'triangle';
       osc.frequency.value = accent ? 1600 : 1000;
-      // 起手先给一个极小值再指数爬到峰值：`exponentialRamp` 不接受 0，且这样不会有"咔"的起音
-      // #258：峰值**保持到 t+0.012**（8ms 保持段）再衰减 —— 只加这一段、峰值 0.90 / 0.45 不动，
-      // 有效响度就上来了；兼容模式的 WAV 由 `tools/gen_metro_wavs.py` 用同一套包络合成。
       gain.gain.setValueAtTime(0.0001, t);
       gain.gain.exponentialRampToValueAtTime(accent ? 0.90 : 0.45, t + 0.004);
       gain.gain.setValueAtTime(accent ? 0.90 : 0.45, t + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
       // ⚠️ 别写成 `osc.connect(gain).connect(ac.destination)`：少数内核的 `connect()` 返回值靠不住
       osc.connect(gain);
-      gain.connect(ac.destination);
+      gain.connect(ac._metroOut);
       osc.start(t);
       osc.stop(t + 0.08);
       return t;
     } catch (e) {
       this._audioIssue = { kind: 'tick', name: e && e.name, message: e && e.message };
-      return null;
-    }
-  },
-
-  /** 鸿蒙 NEXT（纯血）：UA 里通常有 OpenHarmony / ArkWeb。别只匹配 HarmonyOS——4.x 也能正常用 Web Audio。 */
-  isHarmonyNext() {
-    return /OpenHarmony|ArkWeb/i.test(navigator.userAgent || '');
-  },
-
-  /** 节拍器音频模式：用户手动选择优先；没选过时，鸿蒙 NEXT 默认 compat，其余平台默认 webaudio。 */
-  metroAudioMode() {
-    try {
-      const m = localStorage.getItem('band_metro_audio_mode');
-      if (m === 'compat' || m === 'webaudio') return m;
-    } catch (e) { /* 隐私模式 */ }
-    return this.isHarmonyNext() ? 'compat' : 'webaudio';
-  },
-
-  setMetroAudioMode(mode) {
-    if (mode !== 'compat' && mode !== 'webaudio') return;
-    try { localStorage.setItem('band_metro_audio_mode', mode); } catch (e) { /* 隐私模式 */ }
-  },
-
-  /** 兼容模式音池：预加载两组短 WAV；轮换元素，避免上一声还在响时被 currentTime=0 截断。 */
-  warmClickPool() {
-    if (this._clickPool) return this._clickPool;
-    const make = (url) => Array.from({ length: 4 }, () => {
-      const a = new Audio(url);
-      a.preload = 'auto';
-      a.volume = 1;
-      return a;
-    });
-    // -258：8ms 峰值保持包络（`tools/gen_metro_wavs.py` 生成）。新 URL 避免旧 SW 缓存
-    // 继续供旧点击音；旧的两条保留过渡，不再被引用。
-    this._clickPool = {
-      accent: make('/sounds/metro-accent-258.wav'),
-      weak: make('/sounds/metro-weak-258.wav'),
-      idx: { accent: 0, weak: 0 },
-    };
-    return this._clickPool;
-  },
-
-  /**
-   * 兼容模式的一声：用 `<audio>` 播预生成 WAV，绕开“Web Audio 在跑但不出声”的宿主。
-   * ⚠️ 第一次调用必须发生在「开始」按钮的手势里；之后的定时调用依赖这次解锁。
-   * @param {boolean} accent 是不是重拍
-   * @returns {number|null} 伪时间（秒）；拿不到就 null
-   */
-  tickCompat(accent) {
-    try {
-      const pool = this.warmClickPool();
-      const key = accent ? 'accent' : 'weak';
-      const list = pool[key];
-      const el = list[pool.idx[key] % list.length];
-      pool.idx[key] = (pool.idx[key] + 1) % list.length;
-      try { el.currentTime = 0; } catch (e) { /* 首次还没元数据，play() 会从头开始 */ }
-      const p = el.play();
-      if (p && typeof p.catch === 'function') {
-        p.catch((e) => {
-          this._audioIssue = { kind: 'compat', name: e && e.name, message: e && e.message };
-        });
-      }
-      return performance.now() / 1000;
-    } catch (e) {
-      this._audioIssue = { kind: 'compat', name: e && e.name, message: e && e.message };
       return null;
     }
   },
@@ -1278,32 +1219,46 @@ BAND.initRipples();
     bar.className = 'pwa-bar';
   }
 
-  function requestRefresh() {
+  function reloadOnce() {
+    if (state.reloaded) return;
+    state.reloaded = true;
+    location.reload();
+  }
+
+  async function requestRefresh() {
     if (state.refreshRequested) return;
     state.refreshRequested = true;
-    const waiting = state.registration && state.registration.waiting;
-    if (waiting) waiting.postMessage({ type: 'SKIP_WAITING' });
-    // 用户已明确同意刷新：3 秒没等到 controllerchange 也不能卡住
-    setTimeout(() => {
-      if (!state.reloaded) {
-        state.reloaded = true;
-        location.reload();
-      }
-    }, 3000);
+    state.updateAvailable = false;
+    sync();
+    let reg = state.registration;
+    if (!reg) {
+      try { reg = await navigator.serviceWorker.getRegistration(); } catch (e) { reg = null; }
+      if (reg) state.registration = reg;
+    }
+    const waiting = reg && reg.waiting;
+    if (!waiting) {
+      reloadOnce();
+      return;
+    }
+    waiting.addEventListener('statechange', () => {
+      if (waiting.state === 'activated') reloadOnce();
+    });
+    waiting.postMessage({ type: 'SKIP_WAITING' });
+    // 用户已明确同意刷新：3 秒没等到 controllerchange / activated 也不能卡住
+    setTimeout(reloadOnce, 3000);
   }
 
   function showUpdate() {
     // 首次安装没有 controller：绝不出现「新版本」
-    if (!isControlled()) return;
+    if (!isControlled() || state.refreshRequested) return;
     state.updateAvailable = true;
     sync();
   }
 
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     // 只有用户点过「刷新」才允许因切换而重载
-    if (!state.refreshRequested || state.reloaded) return;
-    state.reloaded = true;
-    location.reload();
+    if (!state.refreshRequested) return;
+    reloadOnce();
   });
 
   function watch(registration) {
@@ -1337,9 +1292,20 @@ BAND.initRipples();
       sync();   // 只隐藏提示条：不自动刷新、不自动重请求数据
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && state.registration) {
+      if (document.visibilityState === 'visible' && state.registration && !state.updateAvailable && !state.refreshRequested) {
         state.registration.update().catch(() => {});
       }
+    });
+    // iOS Safari 往返缓存（bfcache）恢复页面时，可能保留着更新前的旧提示条；重新核对 waiting 状态
+    window.addEventListener('pageshow', (e) => {
+      if (!e.persisted) return;
+      navigator.serviceWorker.getRegistration().then((reg) => {
+        state.registration = reg || state.registration;
+        if (!reg || !reg.waiting) {
+          state.updateAvailable = false;
+          sync();
+        }
+      }).catch(() => {});
     });
   }
 
