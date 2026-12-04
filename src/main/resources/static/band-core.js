@@ -597,25 +597,44 @@ const BAND = {
   ].filter(Boolean),
 
   /**
-   * 把三枚标签画进 `host`（圆角药丸）：**同一个值永远同一色**，跨类撞色允许。
-   * 三个分类各带一个色相偏移（0 / 2 / 4），降低"同一张卡上三枚同色"的概率。
+   * 把三枚以上标签画进 `host`（圆角药丸）。
+   * <p>
+   * 配色规则（2026-12-04 用户定，`docs/14` §14.6.4「名片改版」B-006）：
+   * **职务 / 声部走显式表**；**乐器**取「所属声部」的颜色再按名字哈希到 6 档微调之一
+   * （永不用声部本身那一档）；**没登记的取值一律「灰」**。状态用固定语义色。
    */
   paintIdentityTags: (host, member) => {
     if (!host) {
       return;
     }
-    const offset = { section: 0, instrument: 2, role: 4 };
-    const hue = (kind, text) => {
+    const ROLE_COLOR = {
+      管理员: 'zheshi', 团长: 'ziteng', 指挥: 'zheshi', 声部长: 'dailan', 团员: 'qinglv', 荣誉团员: 'jianghuang',
+    };
+    const SECTION_COLOR = {
+      打击声部: 'zheshi', 提琴声部: 'ziteng', 胡琴声部: 'jianghuang', 吹管声部: 'dailan',
+      古扬声部: 'songlv', 阮声部: 'qinglv', 琵琶声部: 'tailv',
+    };
+    const FALLBACK = 'shihui';
+    const shadeOf = (text) => {
       let h = 0;
       for (const ch of String(text)) {
         h = (h * 31 + ch.codePointAt(0)) >>> 0;
       }
-      return (h + (offset[kind] || 0)) % 6;
+      return (h % 6) + 1;
     };
+
     host.textContent = '';
     BAND.identityTagList(member).forEach((it) => {
       const span = document.createElement('span');
-      span.className = it.kind === 'status' ? ('pn-tag st-' + it.key) : ('pn-tag c' + (hue(it.kind, it.text) + 1));
+      if (it.kind === 'status') {
+        span.className = 'pn-tag st-' + it.key;
+      } else if (it.kind === 'instrument') {
+        const color = SECTION_COLOR[member.sectionName] || FALLBACK;
+        span.className = 'pn-tag k-' + color + ' sh' + shadeOf(it.text);
+      } else {
+        const map = it.kind === 'role' ? ROLE_COLOR : SECTION_COLOR;
+        span.className = 'pn-tag k-' + (map[it.text] || FALLBACK);
+      }
       span.textContent = it.text;
       host.appendChild(span);
     });

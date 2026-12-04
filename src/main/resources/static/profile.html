@@ -40,7 +40,7 @@
     <section class="pn-signature"><h3>个人简介</h3><p id="big-intro"></p></section>
     <div class="pn-mini-details"><span id="mini-birthday"></span><span id="mini-contact"></span></div>
     <section class="pn-journey"><div class="pn-journey-grid"><div><span class="pn-stat-lab" id="joined-lab">入团日期</span><strong id="big-joined">—</strong></div><div><span class="pn-stat-lab">与乐团同行</span><strong><b id="stay-days">—</b><small> 天</small></strong></div><div><span class="pn-stat-lab">参演演出</span><strong><b id="concert-n">—</b><small> 场</small></strong></div></div></section>
-    <section class="pn-basic"><h3>基础资料</h3><dl><div><dt>生日</dt><dd id="big-birthday">未填</dd></div><div><dt>联系方式</dt><dd id="big-contact">未填</dd></div></dl></section>
+    <section class="pn-basic"><h3>基础资料</h3><dl><div><dt>生日</dt><dd id="big-birthday">星位待定</dd></div><div><dt>联系方式</dt><dd id="big-contact">留待相告</dd></div></dl></section>
   </article>
   <section class="pn-editor" id="pf-edit" aria-label="编辑名片" hidden>
     <div class="pn-editor-heading"><h2>编辑名片</h2><span>更改实时预览，保存后生效</span></div>
@@ -96,13 +96,15 @@ function renderCard() {
   }
   el('big-name').textContent=profile.name;
   BAND.paintIdentityTags(el('big-tags'),profile);
-  el('big-intro').textContent=v.intro||'留一句话，介绍此刻的自己。';
+  el('big-intro').textContent=v.intro||'尚未落笔';
   el('big-intro').classList.toggle('pn-empty',!v.intro);
-  el('big-birthday').textContent=monthDay(v.birthday)||'未填';
-  el('big-contact').textContent=v.contact||'未填';
+  el('big-birthday').textContent=monthDay(v.birthday)||'星位待定';
+  el('big-birthday').classList.toggle('pn-empty',!v.birthday);
+  el('big-contact').textContent=v.contact||'留待相告';
+  el('big-contact').classList.toggle('pn-empty',!v.contact);
   paintJourney(profile.joinedAt);
-  el('mini-birthday').textContent='生日 '+(monthDay(v.birthday)||'未填');
-  el('mini-contact').textContent=v.contact||'联系方式未填';
+  el('mini-birthday').textContent='生日 '+(monthDay(v.birthday)||'星位待定');
+  el('mini-contact').textContent=v.contact||'联系方式留待相告';
   el('preview-mode').textContent=editing?'草稿预览':'已保存资料';
 }
 function syncCounts() { el('intro-count').textContent=el('f-intro').value.length;el('contact-count').textContent=el('f-contact').value.length; }

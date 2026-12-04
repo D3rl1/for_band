@@ -5786,33 +5786,196 @@ a.ticon { text-decoration: none; }
    ④ 统计三格改成「类型在上、值在下」；⑤ 手机端 ≤640px 纵向堆叠，不许挤在一起。
    ============================================================================ */
 
-/* ⑤ 标签色板：浅色 / 深色各一套（fg + 底色成对给，不依赖 color-mix，老 WebView 也认） */
-:root {
-  --tag-1:#1F6F5C; --tag-1-bg:#E9F2EE;
-  --tag-2:#7A5A2E; --tag-2-bg:#F5EFE3;
-  --tag-3:#4C5A86; --tag-3-bg:#ECEEF6;
-  --tag-4:#8A4C55; --tag-4-bg:#F7E9EB;
-  --tag-5:#2F6B78; --tag-5-bg:#E6F1F3;
-  --tag-6:#6A6A4E; --tag-6-bg:#F1F1E8;
-  --tag-ok:#2F7D5B;   --tag-ok-bg:#E7F2EC;
-  --tag-warn:#8A6A1F; --tag-warn-bg:#F6EFDD;
-  --tag-mute:#6B6B6B; --tag-mute-bg:#EDEDED;
-  --tag-cool:#3F628A; --tag-cool-bg:#E9EFF6;
-}
-html[data-theme="dark"] {
-  --tag-1:#7FC9B4; --tag-1-bg:#16302A;
-  --tag-2:#D6B579; --tag-2-bg:#2C2418;
-  --tag-3:#A3B0E0; --tag-3-bg:#1E2233;
-  --tag-4:#E0A0A8; --tag-4-bg:#2E1F22;
-  --tag-5:#83C6D2; --tag-5-bg:#182A2E;
-  --tag-6:#C9C9A6; --tag-6-bg:#26261C;
-  --tag-ok:#8FD3B2;   --tag-ok-bg:#16302A;
-  --tag-warn:#E0C57F; --tag-warn-bg:#2C2418;
-  --tag-mute:#B9B9B9; --tag-mute-bg:#242424;
-  --tag-cool:#9FC2E6; --tag-cool-bg:#1B2633;
-}
+/* ==== tag 配色（B-006，2026-12-04）：11 个具名色 + 6 档微调，浅/深各一套 ====
+   规则：职务/声部按显式表取色；乐器取所属声部的色再微调；未登记的值一律「灰」。
+   全部是「字色 + 底色」成对给，不依赖 color-mix（老 WebView 也认）。 */
 
-/* ① 头像：去掉拱形底与边框，只剩圆形头像本身 */
+/* 青绿 */
+.pn-tag.k-qinglv { --t:#1F6F5C; --tb:#E9F2EE; }
+html[data-theme="dark"] .pn-tag.k-qinglv { --t:#7FC9B4; --tb:#16302A; }
+.pn-tag.k-qinglv.sh1 { --t:#1E6B58; --tb:#E2EDE9; }
+html[data-theme="dark"] .pn-tag.k-qinglv.sh1 { --t:#7AC1AD; --tb:#152E28; }
+.pn-tag.k-qinglv.sh2 { --t:#2F7967; --tb:#EBF3EF; }
+html[data-theme="dark"] .pn-tag.k-qinglv.sh2 { --t:#88CDB9; --tb:#1D3B34; }
+.pn-tag.k-qinglv.sh3 { --t:#1C6453; --tb:#D7E6E1; }
+html[data-theme="dark"] .pn-tag.k-qinglv.sh3 { --t:#72B5A2; --tb:#142B26; }
+.pn-tag.k-qinglv.sh4 { --t:#3C8271; --tb:#ECF4F0; }
+html[data-theme="dark"] .pn-tag.k-qinglv.sh4 { --t:#90D0BE; --tb:#24443C; }
+.pn-tag.k-qinglv.sh5 { --t:#1A5D4D; --tb:#CCDFD9; }
+html[data-theme="dark"] .pn-tag.k-qinglv.sh5 { --t:#6BA997; --tb:#122823; }
+.pn-tag.k-qinglv.sh6 { --t:#4A8A7B; --tb:#EEF5F2; }
+html[data-theme="dark"] .pn-tag.k-qinglv.sh6 { --t:#97D3C2; --tb:#2A4D44; }
+
+/* 褐色 */
+.pn-tag.k-hese { --t:#7A5A2E; --tb:#F5EFE3; }
+html[data-theme="dark"] .pn-tag.k-hese { --t:#D6B579; --tb:#2C2418; }
+.pn-tag.k-hese.sh1 { --t:#75562C; --tb:#F1EADC; }
+html[data-theme="dark"] .pn-tag.k-hese.sh1 { --t:#CDAE74; --tb:#2A2317; }
+.pn-tag.k-hese.sh2 { --t:#83663D; --tb:#F6F0E5; }
+html[data-theme="dark"] .pn-tag.k-hese.sh2 { --t:#D9BA82; --tb:#382E1F; }
+.pn-tag.k-hese.sh3 { --t:#6E5129; --tb:#EAE2D3; }
+html[data-theme="dark"] .pn-tag.k-hese.sh3 { --t:#C1A36D; --tb:#282016; }
+.pn-tag.k-hese.sh4 { --t:#8B6F49; --tb:#F6F1E7; }
+html[data-theme="dark"] .pn-tag.k-hese.sh4 { --t:#DBBF8A; --tb:#423725; }
+.pn-tag.k-hese.sh5 { --t:#664C27; --tb:#E3DAC9; }
+html[data-theme="dark"] .pn-tag.k-hese.sh5 { --t:#B49866; --tb:#251E14; }
+.pn-tag.k-hese.sh6 { --t:#937956; --tb:#F7F2E9; }
+html[data-theme="dark"] .pn-tag.k-hese.sh6 { --t:#DEC392; --tb:#4C402A; }
+
+/* 赭石 */
+.pn-tag.k-zheshi { --t:#8A4C55; --tb:#F7E9EB; }
+html[data-theme="dark"] .pn-tag.k-zheshi { --t:#E0A0A8; --tb:#2E1F22; }
+.pn-tag.k-zheshi.sh1 { --t:#844952; --tb:#F3E3E6; }
+html[data-theme="dark"] .pn-tag.k-zheshi.sh1 { --t:#D79AA1; --tb:#2C1E21; }
+.pn-tag.k-zheshi.sh2 { --t:#925961; --tb:#F8EBED; }
+html[data-theme="dark"] .pn-tag.k-zheshi.sh2 { --t:#E2A7AE; --tb:#3A282B; }
+.pn-tag.k-zheshi.sh3 { --t:#7C444C; --tb:#EDDBDE; }
+html[data-theme="dark"] .pn-tag.k-zheshi.sh3 { --t:#CA9097; --tb:#291C1F; }
+.pn-tag.k-zheshi.sh4 { --t:#99636B; --tb:#F8ECEE; }
+html[data-theme="dark"] .pn-tag.k-zheshi.sh4 { --t:#E4ACB3; --tb:#453033; }
+.pn-tag.k-zheshi.sh5 { --t:#744047; --tb:#E7D2D5; }
+html[data-theme="dark"] .pn-tag.k-zheshi.sh5 { --t:#BC868D; --tb:#271A1D; }
+.pn-tag.k-zheshi.sh6 { --t:#A06E75; --tb:#F9EEEF; }
+html[data-theme="dark"] .pn-tag.k-zheshi.sh6 { --t:#E6B2B9; --tb:#50383B; }
+
+/* 黛蓝 */
+.pn-tag.k-dailan { --t:#4C5A86; --tb:#ECEEF6; }
+html[data-theme="dark"] .pn-tag.k-dailan { --t:#A3B0E0; --tb:#1E2233; }
+.pn-tag.k-dailan.sh1 { --t:#495681; --tb:#E6E9F2; }
+html[data-theme="dark"] .pn-tag.k-dailan.sh1 { --t:#9CA9D7; --tb:#1D2131; }
+.pn-tag.k-dailan.sh2 { --t:#59668E; --tb:#EDEFF7; }
+html[data-theme="dark"] .pn-tag.k-dailan.sh2 { --t:#A9B6E2; --tb:#272C3F; }
+.pn-tag.k-dailan.sh3 { --t:#445179; --tb:#DEE1EC; }
+html[data-theme="dark"] .pn-tag.k-dailan.sh3 { --t:#939ECA; --tb:#1B1F2E; }
+.pn-tag.k-dailan.sh4 { --t:#636F96; --tb:#EFF0F7; }
+html[data-theme="dark"] .pn-tag.k-dailan.sh4 { --t:#AFBAE4; --tb:#2F3449; }
+.pn-tag.k-dailan.sh5 { --t:#404C71; --tb:#D5D9E6; }
+html[data-theme="dark"] .pn-tag.k-dailan.sh5 { --t:#8994BC; --tb:#191D2B; }
+.pn-tag.k-dailan.sh6 { --t:#6E799D; --tb:#F0F2F8; }
+html[data-theme="dark"] .pn-tag.k-dailan.sh6 { --t:#B4BFE6; --tb:#373D54; }
+
+/* 碧青 */
+.pn-tag.k-biqing { --t:#2F6B78; --tb:#E6F1F3; }
+html[data-theme="dark"] .pn-tag.k-biqing { --t:#83C6D2; --tb:#182A2E; }
+.pn-tag.k-biqing.sh1 { --t:#2D6773; --tb:#DFECEF; }
+html[data-theme="dark"] .pn-tag.k-biqing.sh1 { --t:#7EBECA; --tb:#17282C; }
+.pn-tag.k-biqing.sh2 { --t:#3E7581; --tb:#E8F2F4; }
+html[data-theme="dark"] .pn-tag.k-biqing.sh2 { --t:#8CCAD5; --tb:#1F3539; }
+.pn-tag.k-biqing.sh3 { --t:#2A606C; --tb:#D6E5E8; }
+html[data-theme="dark"] .pn-tag.k-biqing.sh3 { --t:#76B2BD; --tb:#162629; }
+.pn-tag.k-biqing.sh4 { --t:#4A7E8A; --tb:#EAF3F5; }
+html[data-theme="dark"] .pn-tag.k-biqing.sh4 { --t:#93CDD8; --tb:#263E43; }
+.pn-tag.k-biqing.sh5 { --t:#275A65; --tb:#CCDEE1; }
+html[data-theme="dark"] .pn-tag.k-biqing.sh5 { --t:#6EA6B0; --tb:#142327; }
+.pn-tag.k-biqing.sh6 { --t:#578792; --tb:#EBF4F6; }
+html[data-theme="dark"] .pn-tag.k-biqing.sh6 { --t:#9BD1DB; --tb:#2C484D; }
+
+/* 苔绿 */
+.pn-tag.k-tailv { --t:#6A6A4E; --tb:#F1F1E8; }
+html[data-theme="dark"] .pn-tag.k-tailv { --t:#C9C9A6; --tb:#26261C; }
+.pn-tag.k-tailv.sh1 { --t:#66664B; --tb:#ECECE2; }
+html[data-theme="dark"] .pn-tag.k-tailv.sh1 { --t:#C1C19F; --tb:#24241B; }
+.pn-tag.k-tailv.sh2 { --t:#74745A; --tb:#F2F2EA; }
+html[data-theme="dark"] .pn-tag.k-tailv.sh2 { --t:#CDCDAC; --tb:#313126; }
+.pn-tag.k-tailv.sh3 { --t:#5F5F46; --tb:#E5E5DA; }
+html[data-theme="dark"] .pn-tag.k-tailv.sh3 { --t:#B5B595; --tb:#222219; }
+.pn-tag.k-tailv.sh4 { --t:#7D7D65; --tb:#F3F3EB; }
+html[data-theme="dark"] .pn-tag.k-tailv.sh4 { --t:#D0D0B2; --tb:#3B3B2E; }
+.pn-tag.k-tailv.sh5 { --t:#595942; --tb:#DEDED2; }
+html[data-theme="dark"] .pn-tag.k-tailv.sh5 { --t:#A9A98B; --tb:#202018; }
+.pn-tag.k-tailv.sh6 { --t:#868670; --tb:#F4F4ED; }
+html[data-theme="dark"] .pn-tag.k-tailv.sh6 { --t:#D3D3B7; --tb:#454536; }
+
+/* 松绿 */
+.pn-tag.k-songlv { --t:#2F7D5B; --tb:#E7F2EC; }
+html[data-theme="dark"] .pn-tag.k-songlv { --t:#8FD3B2; --tb:#16302A; }
+.pn-tag.k-songlv.sh1 { --t:#2D7857; --tb:#E0EEE7; }
+html[data-theme="dark"] .pn-tag.k-songlv.sh1 { --t:#89CBAB; --tb:#152E28; }
+.pn-tag.k-songlv.sh2 { --t:#3E8666; --tb:#E9F3ED; }
+html[data-theme="dark"] .pn-tag.k-songlv.sh2 { --t:#97D6B7; --tb:#1E3B34; }
+.pn-tag.k-songlv.sh3 { --t:#2A7052; --tb:#D6E7DF; }
+html[data-theme="dark"] .pn-tag.k-songlv.sh3 { --t:#81BEA0; --tb:#142B26; }
+.pn-tag.k-songlv.sh4 { --t:#4A8E70; --tb:#EAF4EF; }
+html[data-theme="dark"] .pn-tag.k-songlv.sh4 { --t:#9ED9BC; --tb:#26453C; }
+.pn-tag.k-songlv.sh5 { --t:#27694C; --tb:#CDE1D7; }
+html[data-theme="dark"] .pn-tag.k-songlv.sh5 { --t:#78B196; --tb:#122823; }
+.pn-tag.k-songlv.sh6 { --t:#57967A; --tb:#ECF5F0; }
+html[data-theme="dark"] .pn-tag.k-songlv.sh6 { --t:#A4DBC1; --tb:#2D4F44; }
+
+/* 姜黄 */
+.pn-tag.k-jianghuang { --t:#8A6A1F; --tb:#F6EFDD; }
+html[data-theme="dark"] .pn-tag.k-jianghuang { --t:#E0C57F; --tb:#2C2418; }
+.pn-tag.k-jianghuang.sh1 { --t:#84661E; --tb:#F2EAD6; }
+html[data-theme="dark"] .pn-tag.k-jianghuang.sh1 { --t:#D7BD7A; --tb:#2A2317; }
+.pn-tag.k-jianghuang.sh2 { --t:#92742F; --tb:#F7F0E0; }
+html[data-theme="dark"] .pn-tag.k-jianghuang.sh2 { --t:#E2C988; --tb:#392F1F; }
+.pn-tag.k-jianghuang.sh3 { --t:#7C5F1C; --tb:#ECE3CC; }
+html[data-theme="dark"] .pn-tag.k-jianghuang.sh3 { --t:#CAB172; --tb:#282016; }
+.pn-tag.k-jianghuang.sh4 { --t:#997D3C; --tb:#F7F1E2; }
+html[data-theme="dark"] .pn-tag.k-jianghuang.sh4 { --t:#E4CD90; --tb:#433925; }
+.pn-tag.k-jianghuang.sh5 { --t:#74591A; --tb:#E6DCC2; }
+html[data-theme="dark"] .pn-tag.k-jianghuang.sh5 { --t:#BCA56B; --tb:#251E14; }
+.pn-tag.k-jianghuang.sh6 { --t:#A0864A; --tb:#F8F2E4; }
+html[data-theme="dark"] .pn-tag.k-jianghuang.sh6 { --t:#E6D097; --tb:#4E432C; }
+
+/* 石灰 */
+.pn-tag.k-shihui { --t:#6B6B6B; --tb:#EDEDED; }
+html[data-theme="dark"] .pn-tag.k-shihui { --t:#B9B9B9; --tb:#242424; }
+.pn-tag.k-shihui.sh1 { --t:#676767; --tb:#E8E8E8; }
+html[data-theme="dark"] .pn-tag.k-shihui.sh1 { --t:#B2B2B2; --tb:#232323; }
+.pn-tag.k-shihui.sh2 { --t:#757575; --tb:#EEEEEE; }
+html[data-theme="dark"] .pn-tag.k-shihui.sh2 { --t:#BEBEBE; --tb:#2E2E2E; }
+.pn-tag.k-shihui.sh3 { --t:#606060; --tb:#E1E1E1; }
+html[data-theme="dark"] .pn-tag.k-shihui.sh3 { --t:#A6A6A6; --tb:#202020; }
+.pn-tag.k-shihui.sh4 { --t:#7E7E7E; --tb:#F0F0F0; }
+html[data-theme="dark"] .pn-tag.k-shihui.sh4 { --t:#C2C2C2; --tb:#373737; }
+.pn-tag.k-shihui.sh5 { --t:#5A5A5A; --tb:#DADADA; }
+html[data-theme="dark"] .pn-tag.k-shihui.sh5 { --t:#9B9B9B; --tb:#1E1E1E; }
+.pn-tag.k-shihui.sh6 { --t:#878787; --tb:#F1F1F1; }
+html[data-theme="dark"] .pn-tag.k-shihui.sh6 { --t:#C6C6C6; --tb:#404040; }
+
+/* 苍蓝 */
+.pn-tag.k-canglan { --t:#3F628A; --tb:#E9EFF6; }
+html[data-theme="dark"] .pn-tag.k-canglan { --t:#9FC2E6; --tb:#1B2633; }
+.pn-tag.k-canglan.sh1 { --t:#3C5E84; --tb:#E3EAF2; }
+html[data-theme="dark"] .pn-tag.k-canglan.sh1 { --t:#99BADD; --tb:#1A2431; }
+.pn-tag.k-canglan.sh2 { --t:#4C6D92; --tb:#EBF0F7; }
+html[data-theme="dark"] .pn-tag.k-canglan.sh2 { --t:#A6C6E8; --tb:#243140; }
+.pn-tag.k-canglan.sh3 { --t:#39587C; --tb:#DAE2EC; }
+html[data-theme="dark"] .pn-tag.k-canglan.sh3 { --t:#8FAFCF; --tb:#18222E; }
+.pn-tag.k-canglan.sh4 { --t:#587699; --tb:#ECF1F7; }
+html[data-theme="dark"] .pn-tag.k-canglan.sh4 { --t:#ABCAE9; --tb:#2C3A4A; }
+.pn-tag.k-canglan.sh5 { --t:#355274; --tb:#D1DBE6; }
+html[data-theme="dark"] .pn-tag.k-canglan.sh5 { --t:#86A3C1; --tb:#17202B; }
+.pn-tag.k-canglan.sh6 { --t:#6380A0; --tb:#EEF2F8; }
+html[data-theme="dark"] .pn-tag.k-canglan.sh6 { --t:#B1CEEB; --tb:#344455; }
+
+/* 紫藤 */
+.pn-tag.k-ziteng { --t:#6B4F86; --tb:#F1ECF7; }
+html[data-theme="dark"] .pn-tag.k-ziteng { --t:#BCA4DC; --tb:#241B33; }
+.pn-tag.k-ziteng.sh1 { --t:#674C81; --tb:#ECE6F3; }
+html[data-theme="dark"] .pn-tag.k-ziteng.sh1 { --t:#B49DD3; --tb:#231A31; }
+.pn-tag.k-ziteng.sh2 { --t:#755B8E; --tb:#F2EDF8; }
+html[data-theme="dark"] .pn-tag.k-ziteng.sh2 { --t:#C1AADE; --tb:#2F253F; }
+.pn-tag.k-ziteng.sh3 { --t:#604779; --tb:#E5DEED; }
+html[data-theme="dark"] .pn-tag.k-ziteng.sh3 { --t:#A994C6; --tb:#20182E; }
+.pn-tag.k-ziteng.sh4 { --t:#7E6696; --tb:#F3EFF8; }
+html[data-theme="dark"] .pn-tag.k-ziteng.sh4 { --t:#C5B0E1; --tb:#382D49; }
+.pn-tag.k-ziteng.sh5 { --t:#5A4271; --tb:#DED5E7; }
+html[data-theme="dark"] .pn-tag.k-ziteng.sh5 { --t:#9E8AB9; --tb:#1E172B; }
+.pn-tag.k-ziteng.sh6 { --t:#87709D; --tb:#F4F0F9; }
+html[data-theme="dark"] .pn-tag.k-ziteng.sh6 { --t:#C9B5E3; --tb:#413553; }
+
+/* 状态色 */
+:root { --st-songlv:#2F7D5B;--st-songlv-bg:#E7F2EC;--st-jianghuang:#8A6A1F;--st-jianghuang-bg:#F6EFDD;--st-shihui:#6B6B6B;--st-shihui-bg:#EDEDED;--st-canglan:#3F628A;--st-canglan-bg:#E9EFF6; }
+html[data-theme="dark"] { --st-songlv:#8FD3B2;--st-songlv-bg:#16302A;--st-jianghuang:#E0C57F;--st-jianghuang-bg:#2C2418;--st-shihui:#B9B9B9;--st-shihui-bg:#242424;--st-canglan:#9FC2E6;--st-canglan-bg:#1B2633; }
+.pn-tag.st-ACTIVE { --t:var(--st-songlv); --tb:var(--st-songlv-bg); }
+.pn-tag.st-PAUSED { --t:var(--st-jianghuang); --tb:var(--st-jianghuang-bg); }
+.pn-tag.st-LEFT { --t:var(--st-shihui); --tb:var(--st-shihui-bg); }
+.pn-tag.st-GRADUATED { --t:var(--st-canglan); --tb:var(--st-canglan-bg); }
+
+
+/* ① 头像：去掉拱形底与边框，只留圆形头像本身（B-003） */
 .pn-portrait {
   height: auto;
   background: none;
@@ -5820,7 +5983,7 @@ html[data-theme="dark"] {
   border-radius: 0;
 }
 
-/* ② 姓名 + 头像的圆角卡：底色比页面低一档，随主题/日夜自动变 */
+/* ② 姓名 + 头像的圆角卡：底色比页面低一档，随主题/日夜自动变（B-003） */
 .pn-lead {
   background: var(--surface-2);
   border: 1px solid var(--line);
@@ -5828,13 +5991,15 @@ html[data-theme="dark"] {
   padding: var(--sp5);
 }
 
-/* ③ 标签行：圆角药丸，允许换行 */
+/* ③ 标签行：允许换行（B-003） */
 .pn-tags, .pf-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin: var(--sp3) 0 0;
 }
+
+/* 标签本体：圆角药丸（颜色由 k-* / sh* / st-* 给，未登记的值回退「灰」） */
 .pn-tag {
   display: inline-flex;
   align-items: center;
@@ -5843,19 +6008,12 @@ html[data-theme="dark"] {
   font-size: var(--fs-meta);
   line-height: 1.7;
   white-space: nowrap;
-  color: var(--t, var(--ink-2));
-  background: var(--tb, transparent);
+  color: var(--t, var(--st-hui));
+  background: var(--tb, var(--st-hui-bg));
 }
-.pn-tag.c1 { --t: var(--tag-1); --tb: var(--tag-1-bg); }
-.pn-tag.c2 { --t: var(--tag-2); --tb: var(--tag-2-bg); }
-.pn-tag.c3 { --t: var(--tag-3); --tb: var(--tag-3-bg); }
-.pn-tag.c4 { --t: var(--tag-4); --tb: var(--tag-4-bg); }
-.pn-tag.c5 { --t: var(--tag-5); --tb: var(--tag-5-bg); }
-.pn-tag.c6 { --t: var(--tag-6); --tb: var(--tag-6-bg); }
-.pn-tag.st-ACTIVE   { --t: var(--tag-ok);   --tb: var(--tag-ok-bg); }
-.pn-tag.st-PAUSED   { --t: var(--tag-warn); --tb: var(--tag-warn-bg); }
-.pn-tag.st-LEFT     { --t: var(--tag-mute); --tb: var(--tag-mute-bg); }
-.pn-tag.st-GRADUATED{ --t: var(--tag-cool); --tb: var(--tag-cool-bg); }
+
+/* 空值占位：灰字、不加粗（星位待定 / 留待相告 / 尚未落笔） */
+.pn-basic dd.pn-empty { color: var(--ink-2); font-weight: 400; }
 
 /* ④ 三格统计：类型文字在上、值在下 */
 .pn-journey-grid {
