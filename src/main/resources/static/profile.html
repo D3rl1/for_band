@@ -84,21 +84,8 @@ let lastAv = undefined, lastFrame = undefined;   // 输入简介 / 联系方式�
 const el = id => document.getElementById(id);
 const saveMotion = BAND.dots(el('save'), { busy:'正在保存', success:'已保存', error:'保存失败' });
 function monthDay(v) { const m=String(v||'').match(/^\d{4}-(\d{2})-(\d{2})/); return m?m[1]+'-'+m[2]:''; }
-/* 入团日期与天数（B-003，docs/14 §14.6.4）：有具体日期写「YYYY 年 M 月」，只有年份写「YYYY 年」；
-   无具体日期时，天数从该年 9 月 1 日起算（"入团年份"就是那时候开学的意思）。 */
-function paintJourney(joinedAt) {
-  const out=el('big-joined'), days=el('stay-days'), lab=el('joined-lab');
-  if(!out) return;
-  if(!joinedAt){ out.textContent='—'; if(days) days.textContent='—'; if(lab) lab.textContent='入团日期'; return; }
-  const s=String(joinedAt), y=Number(s.slice(0,4)), m=Number(s.slice(5,7)), d=Number(s.slice(8,10));
-  const yearOnly = m===1 && d===1;                    // 只有年份的行按 1 月 1 日存
-  if(lab) lab.textContent = yearOnly ? '入团年份' : '入团日期';
-  out.innerHTML = yearOnly ? `${y}<small> 年</small>` : `${y}<small> 年</small> ${m}<small> 月</small>`;
-  if(days){
-    const from = yearOnly ? Date.UTC(y, 8, 1) : Date.UTC(y, m-1, d);
-    days.textContent = String(Math.max(0, Math.floor((Date.now() - from) / 86400000)));
-  }
-}
+/* 入团日期与天数（B-003）：实现见 BAND.paintJoined（个人页与他人主页共用）。 */
+function paintJourney(joinedAt){ BAND.paintJoined(el('big-joined'),el('stay-days'),el('joined-lab'),joinedAt); }
 function draft() { return { avatar:picked,avatarFrame:pickedFrame,intro:el('f-intro').value,contact:el('f-contact').value,birthday:el('f-birthday').value||null }; }
 function renderCard() {
   if (!profile) return;

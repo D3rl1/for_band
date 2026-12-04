@@ -5885,3 +5885,24 @@ html[data-theme="dark"] {
   }
   .pn-journey-grid > div > strong { font-size: 26px; }
 }
+
+/* 名册卡片（B-004，2026-12-04）：姓名 → @账号（浅色小字）→ 四个 tag；右侧只留「你」+ 箭头 */
+.mb-handle {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-meta);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.mb-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+.mb-tags .pn-tag {
+  font-size: 12px;
+  padding: 1px 9px;
+}
+/* 状态已并进 tag：右侧那枚旧徽标不再使用（保留类名兜底，避免别的页面还在用） */
+.mb-st { display: none; }

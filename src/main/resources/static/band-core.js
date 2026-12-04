@@ -622,6 +622,36 @@ const BAND = {
   },
 
   /**
+   * 入团日期 / 天数（`docs/14` §14.6.4「名片改版」）：有具体日期写「YYYY 年 M 月」，只有年份写「YYYY 年」；
+   * 无具体日期时天数从该年 **9 月 1 日**起算。个人页与他人主页**共用这一个函数**（同 `identityTags` 的规矩）。
+   * ⚠️ 别人看主页时接口只把 `joinedAt` 给到年份（`docs/13` §13.3②），所以必须认「四位数年份」这种输入。
+   */
+  paintJoined: (joinedEl, daysEl, labEl, joinedAt) => {
+    if (!joinedEl) {
+      return;
+    }
+    if (!joinedAt) {
+      joinedEl.textContent = '—';
+      if (daysEl) { daysEl.textContent = '—'; }
+      if (labEl) { labEl.textContent = '入团日期'; }
+      return;
+    }
+    const s = String(joinedAt);
+    const y = Number(s.slice(0, 4));
+    const m = Number(s.slice(5, 7));
+    const d = Number(s.slice(8, 10));
+    const yearOnly = !m || !d || (m === 1 && d === 1);
+    if (labEl) {
+      labEl.textContent = yearOnly ? '入团年份' : '入团日期';
+    }
+    joinedEl.innerHTML = yearOnly ? `${y}<small> 年</small>` : `${y}<small> 年</small> ${m}<small> 月</small>`;
+    if (daysEl) {
+      const from = yearOnly ? Date.UTC(y, 8, 1) : Date.UTC(y, m - 1, d);
+      daysEl.textContent = String(Math.max(0, Math.floor((Date.now() - from) / 86400000)));
+    }
+  },
+
+  /**
    * 「参演过 N 场专场」（`docs/14` §14.6.4「个人页」第 6 条，`交接单 #117`）。
    * ⚠️ **`profile.html` 与 `member-detail.html` 共用这一个函数**（与 `identityTags` 同一条规矩：
    * 两处各写一份必然飘）。调用方只负责给出那个 `<b>` 与 memberId。
