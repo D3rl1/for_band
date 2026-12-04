@@ -156,6 +156,10 @@ Object.assign(BAND, {
             // 与头像同一口径（#260）：description 可选纯文本，只搬显式写了的那一条；
             // 空 / 非字符串按“无说明”兼容，渲染时再判空。
             if (typeof item.description === 'string') out.description = item.description;
+            // 渲染器分派（docs/14 §14.6.4）：`render` 缺省 = leaves（秋日树那套原始实现）。
+            if (typeof item.render === 'string') out.render = item.render;
+            // 雪花类框的自有参数；服务端目录不读这个字段，只在清单里传给前端。
+            if (item.snow && typeof item.snow === 'object') out.snow = item.snow;
             return out;
           });
         this.adoptFrames(list);
@@ -275,13 +279,21 @@ Object.assign(BAND, {
   },
 
   /**
-   * 挂一个头像框（docs/14 §14.6.4「秋日树框」）。
-   * - 框是 `el` 的**兄弟层**：头像内容在 `.band-avatar-inner` 里被裁成圆，树 / 落叶画在 canvas 上、
+   * 挂一个头像框（docs/14 §14.6.4）：按 `item.id` 分发到对应渲染器。
+   * - 框是 `el` 的**兄弟层**：头像内容在 `.band-avatar-inner` 里被裁成圆，装饰画在 canvas 上、
    *   允许溢出到容器外（`pointer-events:none`，不挡点击）。
-   * - 小头像（< 56px，名册 / 考勤等）只画静态树、不跑 RAF；大一点的头像按偏好播六条落叶。
    * - `prefers-reduced-motion`、离屏、页面隐藏、素材失败都只影响装饰，原头像保持。
    */
   mountAvatarFrame(host, item) {
+    if (item && item.id === 'star-butterfly') {
+      return this.mountStarButterflyFrame(host, item);
+    }
+    const kind = item && item.render === 'snow' ? 'snow' : 'leaves';
+    return kind === 'snow' ? this.mountSnowFrame(host, item) : this.mountLeafFrame(host, item);
+  },
+
+  /** 叶片类框（秋日树）：静态树 + 六片落叶。**原实现原样保留**，只换了方法名。 */
+  mountLeafFrame(host, item) {
     if (this.paintedFrames.has(host)) return this.paintedFrames.get(host);
     const canvas = document.createElement('canvas');
     canvas.className = 'band-avatar-frame';
@@ -416,6 +428,889 @@ Object.assign(BAND, {
         // 树都加载失败：整个装饰撤掉，原头像保持不变。
         if (!disposed) controller.destroy();
       });
+    return controller;
+  },
+
+  /**
+   * 雪花类框（docs/14 §14.6.4「初雪框」）：全区域覆盖、**极小**的白点与六角雪花斜着飘，
+   * 每次挂载播一遍「出现 → 飘落 → 消失」，播完就停 RAF（不常驻）。
+   * <p>
+   * 参数都写在清单条目的 `snow` 里，缺省值可直接用：
+   * `density`（82px 画布上的基准粒子数）、`duration`（秒）、`angle`（斜角，度）、`repeat`。
+   * <p>
+   * 边界沿用秋日树：宿主 < 56px 或 `prefers-reduced-motion` 时只画静帧、不跑 RAF；
+   * 粒子一律 ≤ 2 CSS px、不透明度 ≤ 0.45 —— 「像玻璃上的雪」，不压脸。
+   */
+  mountSnowFrame(host, item) {
+    if (this.paintedFrames.has(host)) return this.paintedFrames.get(host);
+    const canvas = document.createElement('canvas');
+    canvas.className = 'band-avatar-frame';
+    canvas.setAttribute('aria-hidden', 'true');
+    host.appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+    const base = '/vendor/avatar-frames/' + encodeURIComponent(item.dir) + '/assets/';
+    const reduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    const conf = Object.assign({ density: 180, duration: 7, angle: 21, size: 0.8, loop: true }, item.snow || {});
+    const duration = Math.max(2, Number(conf.duration) || 7);
+    const tilt = ((Number(conf.angle) || 21) * Math.PI) / 180;
+    const state = { still: null };
+    const flakes = [];
+    let disposed = false, paused = false, visible = true, raf = 0, previous = null, elapsed = 0;
+    let seededWidth = 0;
+
+    const compact = () => Math.max(0, host.getBoundingClientRect().width) < 56;
+    const cssWidth = () => Math.max(1, canvas.getBoundingClientRect().width || 1);
+
+    function seed(width) {
+      flakes.length = 0;
+      const sizeK = Math.max(0.4, Math.min(2, Number(conf.size) || 1));
+      // `density` = 每 100px 画布的基准粒子数，按面积缩放。
+      // 小画布（名册 / 侧栏的 40–55px 头像）限粒子数：一屏几十个框同时跑 RAF，不能按面积撒满。
+      const cap = width < 64 ? 26 : 420;
+      const n = Math.max(12, Math.min(cap, Math.round(conf.density * Math.pow(width / 100, 2))));
+      for (let i = 0; i < n; i++) {
+        const dot = Math.random() < 0.68;                       // 六成白点、四成六角雪花
+        const speed = (dot ? 10 : 8) + Math.random() * 9;       // CSS px/秒：慢，雪才像雪
+        flakes.push({
+          dot,
+          // 归一化出生点（0~1）：paint 时按"框内循环"换算，密度才在任何时刻都均匀。
+          fx: Math.random(),
+          fy: Math.random(),
+          vx: Math.sin(tilt) * speed,
+          vy: Math.cos(tilt) * speed,
+          r: (dot ? 0.6 + Math.random() * 0.5 : 1.0 + Math.random() * 1.0) * sizeK,
+          a: 0.22 + Math.random() * 0.3,
+          rot: Math.random() * Math.PI,
+          spin: (Math.random() - 0.5) * 1.1,
+          sway: 1.5 + Math.random() * 4,
+          phase: Math.random() * Math.PI * 2,
+          dir: Math.atan2(Math.cos(tilt) * speed, Math.sin(tilt) * speed),
+        });
+      }
+      seededWidth = width;
+    }
+
+    /** 淡入 0.8s；`loop: false` 时末尾再淡出 1.6s（「出现 → 消失」那一版）。 */
+    function fade(t) {
+      const grow = Math.min(1, t / 0.8);
+      if (conf.loop !== false) return grow;          // 持续循环：进场淡入之后不再消失
+      const tail = t <= duration - 1.6 ? 1 : Math.max(0, 1 - (t - (duration - 1.6)) / 1.6);
+      return grow * tail;
+    }
+
+    function paint(t) {
+      if (disposed || !canvas.width) return;
+      const width = cssWidth();
+      const scale = canvas.width / width;
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      ctx.clearRect(0, 0, width, width);
+      // 只有「减少动态效果」用静帧；小头像照样飘雪（用户 2026-12-04：不区别对待）。
+      if (state.still && reduced && reduced.matches) {
+        ctx.drawImage(state.still, 0, 0, width, width);
+        return;
+      }
+      const alpha = fade(t);
+      if (alpha <= 0.001) return;
+      // 只飘在「头像框内」：按宿主形状裁剪。
+      // 换算依据 band.css：canvas 宽 = 宿主 128.205%，left = -24.359%、top = -23.077%
+      // ⇒ 画布坐标里宿主左边 0.19C、上边 0.18C、边长 0.78C（**不是** 0.2436/0.5128，
+      //   那是把宿主百分比直接乘画布宽，会把雪缩成中间一小团）。
+      const boxX = width * 0.19;
+      const boxY = width * 0.18;
+      const side = width * 0.78;
+      const radius = hostRadius(host, side / 2);
+      ctx.save();
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(boxX, boxY, side, side, radius);
+      else ctx.rect(boxX, boxY, side, side);
+      ctx.clip();
+      // 两遍绘制：第一遍冷色描边打底，第二遍白色本体。
+      // 为什么必须打底：预置头像多是浅色，纯白粒子在浅底上直接消失（实测 t=2.5s 只剩几个像素）。
+      // 循环点放在裁剪区外 8px：出框的粒子从另一侧回来，看不见跳变，任何时刻密度都均匀。
+      const wrap = (v, m) => ((v % m) + m) % m;
+      const span = side + 16;
+      for (let pass = 0; pass < 2; pass++) {
+        const halo = pass === 0;
+        for (let i = 0; i < flakes.length; i++) {
+          const f = flakes[i];
+          const x = boxX - 8 + wrap(f.fx * side + f.vx * t, span);
+          const y = boxY - 8 + wrap(f.fy * side + f.vy * t, span);
+          const color = halo
+            ? 'rgba(58,84,112,' + (Math.min(0.4, f.a * 0.6) * alpha).toFixed(3) + ')'
+            : 'rgba(255,255,255,' + (Math.min(1, f.a * 2.6) * alpha).toFixed(3) + ')';
+          ctx.fillStyle = color;
+          ctx.strokeStyle = color;
+          if (f.dot) {
+            // 斜向短划（不是圆点）：粒子带着运动方向，密起来才有参考图那种"雪线"质感。
+            const len = f.r * 0.75 + (halo ? 0.45 : 0.3);
+            const dx = Math.cos(f.dir) * len;
+            const dy = Math.sin(f.dir) * len;
+            ctx.lineWidth = f.r * 1.05 + (halo ? 0.55 : 0);
+            ctx.beginPath();
+            ctx.moveTo(x - dx, y - dy);
+            ctx.lineTo(x + dx, y + dy);
+            ctx.stroke();
+            continue;
+          }
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(f.rot + t * f.spin);
+          ctx.lineWidth = Math.max(0.3, f.r * 0.42) + (halo ? 0.55 : 0);
+          ctx.lineCap = 'round';
+          for (let k = 0; k < 3; k++) {
+            const a = (k * Math.PI) / 3;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * -f.r, Math.sin(a) * -f.r);
+            ctx.lineTo(Math.cos(a) * f.r, Math.sin(a) * f.r);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+      ctx.restore();   // 解除形状裁剪
+    }
+
+    /** 宿主自己的圆角（圆形头像就是边长一半）；读不到或写成百分比就按圆形兜底。 */
+    function hostRadius(el, fallback) {
+      try {
+        const raw = (getComputedStyle(el).borderTopLeftRadius || '');
+        if (raw.indexOf('%') >= 0) return fallback;
+        const value = parseFloat(raw);
+        return Number.isFinite(value) && value > 0 ? Math.min(value, fallback) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function active() {
+      return !disposed && visible && !document.hidden && !paused
+        && item.animated === true && !(reduced && reduced.matches);
+    }
+
+    function tick(now) {
+      raf = 0;
+      if (!host.isConnected || !active()) { previous = null; return; }
+      if (previous !== null) elapsed += Math.min((now - previous) / 1000, 0.08);
+      previous = now;
+      paint(elapsed);
+      if (conf.loop === false && elapsed >= duration) {
+        // 非循环：用终点时刻重画一次 = 清空，别留半透明的残帧，然后停 RAF。
+        paint(duration);
+        previous = null;
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+    }
+
+    function update() {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0; previous = null;
+      paint(elapsed);
+      if (active() && (conf.loop !== false || elapsed < duration)) raf = requestAnimationFrame(tick);
+    }
+
+    function resize() {
+      const width = Math.max(1, Math.round(host.getBoundingClientRect().width * Math.min(devicePixelRatio || 1, 2)));
+      if (canvas.width !== width || canvas.height !== width) {
+        canvas.width = width;
+        canvas.height = width;
+      }
+      const css = cssWidth();
+      if (!seededWidth || Math.abs(css - seededWidth) > css * 0.2) seed(css);
+      paint(elapsed);
+    }
+
+    const load = (file) => this.frameImage(base + file);
+    const controller = {
+      ready: null,
+      setPaused(value) { paused = Boolean(value); update(); },
+      destroy() {
+        disposed = true;
+        if (raf) cancelAnimationFrame(raf);
+        if (resizeObserver) resizeObserver.disconnect();
+        if (intersection) intersection.disconnect();
+        if (reduced && reduced.removeEventListener) reduced.removeEventListener('change', update);
+        document.removeEventListener('visibilitychange', update);
+        canvas.remove();
+        BAND.paintedFrames.delete(host);
+      },
+    };
+    const resizeObserver = window.ResizeObserver ? new ResizeObserver(resize) : null;
+    const intersection = window.IntersectionObserver
+      ? new IntersectionObserver((entries) => { visible = entries[0].isIntersecting; update(); })
+      : null;
+    if (resizeObserver) resizeObserver.observe(host);
+    if (intersection) intersection.observe(host);
+    if (reduced && reduced.addEventListener) reduced.addEventListener('change', update);
+    document.addEventListener('visibilitychange', update);
+
+    this.paintedFrames.set(host, controller);
+    controller.ready = load('still.webp')
+      .then((still) => {
+        if (disposed) return;
+        state.still = still;
+        resize();
+        update();
+      })
+      .catch(() => {
+        // 静帧拿不到不撤动画：大尺寸照样飘；只有小头像是空框。
+      });
+    return controller;
+  },
+
+  butterflyAssets: null,
+
+  /** 「蝶与星」共享离屏贴图（全站只初始化一次，所有头像实例共用）。 */
+  starButterflyAssets() {
+    if (this.butterflyAssets) return this.butterflyAssets;
+    const wingW = 104, wingH = 136;
+
+    function traceUpperWing(g) {
+      g.beginPath();
+      g.moveTo(wingW - 3, 58);
+      g.bezierCurveTo(wingW - 12, 32, 46, 6, 16, 18);
+      g.bezierCurveTo(4, 24, 6, 42, 16, 52);
+      g.bezierCurveTo(28, 63, 62, 68, wingW - 3, 66);
+      g.closePath();
+    }
+
+    function traceLowerWing(g) {
+      g.beginPath();
+      g.moveTo(wingW - 3, 64);
+      g.bezierCurveTo(wingW - 22, 68, 26, 70, 22, 88);
+      g.bezierCurveTo(18, 106, 46, 122, 66, 114);
+      g.bezierCurveTo(84, 107, wingW - 10, 92, wingW - 3, 81);
+      g.closePath();
+    }
+
+    function makeWingCanvas(isShadow) {
+      const c = document.createElement('canvas');
+      c.width = wingW;
+      c.height = wingH;
+      const g = c.getContext('2d');
+      if (isShadow) {
+        g.filter = 'blur(6px)';
+        g.fillStyle = 'rgba(68, 84, 116, 0.28)';
+        traceLowerWing(g);
+        g.fill();
+        traceUpperWing(g);
+        g.fill();
+        return c;
+      }
+
+      const lowerGrad = g.createRadialGradient(wingW - 14, 78, 4, wingW - 42, 92, 62);
+      lowerGrad.addColorStop(0.0, 'rgba(255, 252, 246, 0.96)');
+      lowerGrad.addColorStop(0.52, 'rgba(236, 244, 255, 0.80)');
+      lowerGrad.addColorStop(0.86, 'rgba(218, 231, 250, 0.66)');
+      lowerGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.82)');
+      g.shadowColor = 'rgba(255, 255, 255, 0.65)';
+      g.shadowBlur = 3;
+      g.fillStyle = lowerGrad;
+      traceLowerWing(g);
+      g.fill();
+
+      g.save();
+      traceLowerWing(g);
+      g.clip();
+      const lowerCell = g.createRadialGradient(54, 92, 2, 54, 92, 26);
+      lowerCell.addColorStop(0, 'rgba(255, 255, 255, 0.45)');
+      lowerCell.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      g.fillStyle = lowerCell;
+      g.fillRect(0, 60, wingW, 70);
+      g.strokeStyle = 'rgba(155, 176, 212, 0.28)';
+      g.lineWidth = 3.2;
+      traceLowerWing(g);
+      g.stroke();
+      g.restore();
+
+      g.shadowBlur = 0;
+      g.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+      g.lineWidth = 1.4;
+      traceLowerWing(g);
+      g.stroke();
+
+      g.strokeStyle = 'rgba(182, 202, 234, 0.34)';
+      g.lineWidth = 0.85;
+      g.beginPath();
+      g.moveTo(wingW - 5, 70);
+      g.quadraticCurveTo(56, 86, 34, 98);
+      g.moveTo(wingW - 6, 75);
+      g.quadraticCurveTo(64, 95, 56, 110);
+      g.stroke();
+
+      g.save();
+      traceLowerWing(g);
+      g.clip();
+      g.shadowColor = 'rgba(108, 126, 160, 0.28)';
+      g.shadowBlur = 7;
+      g.shadowOffsetY = 3.5;
+      g.fillStyle = 'rgba(255, 255, 255, 0.01)';
+      traceUpperWing(g);
+      g.fill();
+      g.restore();
+
+      const upperGrad = g.createRadialGradient(wingW - 10, 54, 6, wingW - 44, 42, 84);
+      upperGrad.addColorStop(0.0, 'rgba(255, 251, 243, 0.98)');
+      upperGrad.addColorStop(0.42, 'rgba(245, 250, 255, 0.86)');
+      upperGrad.addColorStop(0.78, 'rgba(224, 237, 253, 0.68)');
+      upperGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.88)');
+      g.shadowColor = 'rgba(255, 255, 255, 0.85)';
+      g.shadowBlur = 4;
+      g.fillStyle = upperGrad;
+      traceUpperWing(g);
+      g.fill();
+
+      g.save();
+      traceUpperWing(g);
+      g.clip();
+      const upperCell = g.createRadialGradient(42, 36, 3, 42, 36, 32);
+      upperCell.addColorStop(0, 'rgba(255, 255, 255, 0.52)');
+      upperCell.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      g.fillStyle = upperCell;
+      g.fillRect(0, 0, wingW, 75);
+      g.strokeStyle = 'rgba(155, 178, 214, 0.30)';
+      g.lineWidth = 3.6;
+      traceUpperWing(g);
+      g.stroke();
+      const rootAo = g.createRadialGradient(wingW - 2, 60, 1, wingW - 2, 60, 22);
+      rootAo.addColorStop(0, 'rgba(130, 148, 182, 0.24)');
+      rootAo.addColorStop(1, 'rgba(130, 148, 182, 0)');
+      g.fillStyle = rootAo;
+      g.fillRect(wingW - 26, 36, 26, 44);
+      g.restore();
+
+      g.shadowBlur = 0;
+      g.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+      g.lineWidth = 1.6;
+      traceUpperWing(g);
+      g.stroke();
+
+      g.strokeStyle = 'rgba(255, 255, 255, 0.98)';
+      g.lineWidth = 2.6;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(wingW - 4, 57);
+      g.bezierCurveTo(wingW - 14, 34, 48, 10, 19, 19);
+      g.stroke();
+
+      g.strokeStyle = 'rgba(186, 206, 236, 0.34)';
+      g.lineWidth = 0.85;
+      g.beginPath();
+      g.moveTo(wingW - 6, 58);
+      g.quadraticCurveTo(52, 42, 22, 34);
+      g.moveTo(wingW - 8, 54);
+      g.quadraticCurveTo(54, 30, 32, 20);
+      g.moveTo(wingW - 6, 61);
+      g.quadraticCurveTo(58, 54, 34, 52);
+      g.stroke();
+      return c;
+    }
+
+    function makeBodyCanvas() {
+      const c = document.createElement('canvas');
+      c.width = 40;
+      c.height = 68;
+      const g = c.getContext('2d');
+      const cx = 20;
+      g.strokeStyle = 'rgba(174, 194, 228, 0.90)';
+      g.lineWidth = 1.25;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(cx - 1.2, 22);
+      g.quadraticCurveTo(cx - 7, 10, cx - 12.5, 7);
+      g.moveTo(cx + 1.2, 22);
+      g.quadraticCurveTo(cx + 7, 10, cx + 12.5, 7);
+      g.stroke();
+      g.fillStyle = 'rgba(255, 255, 255, 0.95)';
+      g.beginPath();
+      g.arc(cx - 12.5, 7, 1.4, 0, Math.PI * 2);
+      g.arc(cx + 12.5, 7, 1.4, 0, Math.PI * 2);
+      g.fill();
+      const bodyGrad = g.createLinearGradient(cx - 4, 20, cx + 4, 54);
+      bodyGrad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+      bodyGrad.addColorStop(0.65, 'rgba(236, 243, 255, 0.95)');
+      bodyGrad.addColorStop(1, 'rgba(182, 198, 226, 0.92)');
+      g.fillStyle = bodyGrad;
+      g.beginPath();
+      g.ellipse(cx, 42, 2.5, 11.5, 0, 0, Math.PI * 2);
+      g.fill();
+      g.beginPath();
+      g.ellipse(cx, 28.5, 3.6, 6.2, 0, 0, Math.PI * 2);
+      g.fill();
+      g.beginPath();
+      g.arc(cx, 21.8, 2.7, 0, Math.PI * 2);
+      g.fill();
+      return c;
+    }
+
+    function makeHalo(isDark) {
+      const c = document.createElement('canvas');
+      c.width = 1000;
+      c.height = 1000;
+      const g = c.getContext('2d');
+      const cx = 500, cy = 500, r = 329;
+      if (isDark) {
+        const outerGlow = g.createRadialGradient(cx, cy, r * 0.95, cx, cy, r * 1.28);
+        outerGlow.addColorStop(0.0, 'rgba(198, 222, 255, 0.42)');
+        outerGlow.addColorStop(0.35, 'rgba(176, 206, 250, 0.18)');
+        outerGlow.addColorStop(1.0, 'rgba(176, 206, 250, 0)');
+        g.fillStyle = outerGlow;
+        g.beginPath();
+        g.arc(cx, cy, r * 1.29, 0, Math.PI * 2);
+        g.arc(cx, cy, r * 0.94, 0, Math.PI * 2, true);
+        g.fill();
+      } else {
+        const outerFog = g.createRadialGradient(cx, cy, r * 0.94, cx, cy, r * 1.28);
+        outerFog.addColorStop(0.0, 'rgba(138, 164, 206, 0.30)');
+        outerFog.addColorStop(0.28, 'rgba(205, 222, 246, 0.45)');
+        outerFog.addColorStop(0.65, 'rgba(182, 204, 238, 0.16)');
+        outerFog.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+        g.fillStyle = outerFog;
+        g.beginPath();
+        g.arc(cx, cy, r * 1.29, 0, Math.PI * 2);
+        g.arc(cx, cy, r * 0.92, 0, Math.PI * 2, true);
+        g.fill();
+      }
+      const innerGlow = g.createRadialGradient(cx, cy, r * 0.78, cx, cy, r * 1.02);
+      innerGlow.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      innerGlow.addColorStop(0.70, 'rgba(235, 244, 255, 0.30)');
+      innerGlow.addColorStop(1, 'rgba(255, 255, 255, 0.85)');
+      g.fillStyle = innerGlow;
+      g.beginPath();
+      g.arc(cx, cy, r * 1.01, 0, Math.PI * 2);
+      g.arc(cx, cy, r * 0.78, 0, Math.PI * 2, true);
+      g.fill();
+      if (!isDark) {
+        g.strokeStyle = 'rgba(164, 184, 218, 0.58)';
+        g.lineWidth = 2.0;
+        g.beginPath();
+        g.arc(cx, cy, r + 4.2, 0, Math.PI * 2);
+        g.stroke();
+      }
+      g.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+      g.lineWidth = 7;
+      g.beginPath();
+      g.arc(cx, cy, r, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = 'rgba(235, 245, 255, 0.75)';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.arc(cx, cy, r - 7.5, 0, Math.PI * 2);
+      g.stroke();
+      return c;
+    }
+
+    const arcCanvas = document.createElement('canvas');
+    arcCanvas.width = 1000;
+    arcCanvas.height = 1000;
+    const ag = arcCanvas.getContext('2d');
+    ag.lineCap = 'round';
+    for (let i = 0; i < 2; i++) {
+      const start = i * Math.PI + 0.2;
+      const grad = ag.createLinearGradient(
+        500 + Math.cos(start) * 331, 500 + Math.sin(start) * 331,
+        500 + Math.cos(start + 1.15) * 331, 500 + Math.sin(start + 1.15) * 331
+      );
+      grad.addColorStop(0, 'rgba(170, 202, 248, 0)');
+      grad.addColorStop(0.35, 'rgba(176, 206, 250, 0.65)');
+      grad.addColorStop(0.5, 'rgba(255, 255, 255, 0.96)');
+      grad.addColorStop(0.65, 'rgba(176, 206, 250, 0.65)');
+      grad.addColorStop(1, 'rgba(170, 202, 248, 0)');
+      ag.strokeStyle = grad;
+      ag.lineWidth = 9;
+      ag.beginPath();
+      ag.arc(500, 500, 331, start, start + 1.15);
+      ag.stroke();
+    }
+
+    const ribbonCanvas = document.createElement('canvas');
+    ribbonCanvas.width = 1000;
+    ribbonCanvas.height = 1000;
+    const rg = ribbonCanvas.getContext('2d');
+    rg.lineCap = 'round';
+    [
+      { r: 356, start: 0.3, len: 1.4, w: 1.8 },
+      { r: 356, start: 3.4, len: 1.2, w: 1.8 },
+      { r: 378, start: 1.9, len: 0.95, w: 1.3 },
+      { r: 378, start: 5.0, len: 0.85, w: 1.3 },
+    ].forEach((tr) => {
+      const grad = rg.createLinearGradient(
+        500 + Math.cos(tr.start) * tr.r, 500 + Math.sin(tr.start) * tr.r,
+        500 + Math.cos(tr.start + tr.len) * tr.r, 500 + Math.sin(tr.start + tr.len) * tr.r
+      );
+      grad.addColorStop(0, 'rgba(172, 198, 240, 0)');
+      grad.addColorStop(0.5, 'rgba(165, 194, 238, 0.62)');
+      grad.addColorStop(1, 'rgba(172, 198, 240, 0)');
+      rg.strokeStyle = grad;
+      rg.lineWidth = tr.w;
+      rg.beginPath();
+      rg.arc(500, 500, tr.r, tr.start, tr.start + tr.len);
+      rg.stroke();
+    });
+
+    const starSprite = document.createElement('canvas');
+    starSprite.width = 48;
+    starSprite.height = 48;
+    const sg = starSprite.getContext('2d');
+    const starHalo = sg.createRadialGradient(24, 24, 1, 24, 24, 22);
+    starHalo.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+    starHalo.addColorStop(0.32, 'rgba(175, 205, 248, 0.65)');
+    starHalo.addColorStop(1, 'rgba(175, 205, 248, 0)');
+    sg.fillStyle = starHalo;
+    sg.beginPath();
+    sg.arc(24, 24, 22, 0, Math.PI * 2);
+    sg.fill();
+    sg.fillStyle = '#ffffff';
+    sg.strokeStyle = 'rgba(165, 195, 240, 0.55)';
+    sg.lineWidth = 1;
+    sg.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2;
+      sg.lineTo(24 + Math.cos(ang) * 18, 24 + Math.sin(ang) * 18);
+      sg.lineTo(24 + Math.cos(ang + Math.PI / 4) * 3.8, 24 + Math.sin(ang + Math.PI / 4) * 3.8);
+    }
+    sg.closePath();
+    sg.fill();
+    sg.stroke();
+
+    const bokehSprite = document.createElement('canvas');
+    bokehSprite.width = 48;
+    bokehSprite.height = 48;
+    const bg = bokehSprite.getContext('2d');
+    const bGrad = bg.createRadialGradient(24, 24, 2, 24, 24, 22);
+    bGrad.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
+    bGrad.addColorStop(0.55, 'rgba(190, 214, 250, 0.42)');
+    bGrad.addColorStop(0.85, 'rgba(172, 200, 244, 0.18)');
+    bGrad.addColorStop(1, 'rgba(172, 200, 244, 0)');
+    bg.fillStyle = bGrad;
+    bg.beginPath();
+    bg.arc(24, 24, 22, 0, Math.PI * 2);
+    bg.fill();
+
+    this.butterflyAssets = {
+      wing: makeWingCanvas(false),
+      wingShadow: makeWingCanvas(true),
+      body: makeBodyCanvas(),
+      haloLight: makeHalo(false),
+      haloDark: makeHalo(true),
+      lightArc: arcCanvas,
+      ribbon: ribbonCanvas,
+      starSprite,
+      bokehSprite,
+    };
+    return this.butterflyAssets;
+  },
+
+  /** 挂「蝶与星」Canvas 头像框（docs/14 §14.6.4「『蝶与星』头像框」，#270）。 */
+  mountStarButterflyFrame(host, item) {
+    const assets = this.starButterflyAssets();
+    const canvas = document.createElement('canvas');
+    canvas.className = 'band-avatar-frame band-avatar-frame--center';
+    canvas.setAttribute('aria-hidden', 'true');
+    host.appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+    const reduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    const isDark = () => document.documentElement.dataset.theme === 'dark';
+
+    const butterflies = [
+      { angle: -2.84, radius: 332, scale: 0.96, rot: -0.44, tilt: 0.36, flapHz: 1.6, phase: 0.2, wingPhase: 0.2, driftAmp: 2, perched: true, wander: false },
+      { angle: -0.62, radius: 362, scale: 0.66, rot: 0.68, tilt: -0.28, flapHz: 1.85, phase: 2.1, wingPhase: 2.1, driftAmp: 12, perched: false, wander: false },
+      { angle: -0.22, radius: 408, scale: 0.44, rot: 0.95, tilt: -0.24, flapHz: 2.25, phase: 1.4, wingPhase: 1.4, driftAmp: 9, perched: false, wander: true, arcSpeed: 0.20 },
+      { angle: 0.64, radius: 342, scale: 0.60, rot: 2.08, tilt: 0.24, flapHz: 1.72, phase: 3.7, wingPhase: 3.7, driftAmp: 10, perched: false, wander: false },
+      { angle: 1.38, radius: 266, scale: 0.36, rot: -0.22, tilt: -0.22, flapHz: 2.40, phase: 5.1, wingPhase: 5.1, driftAmp: 7, perched: false, wander: true, arcSpeed: -0.15 },
+    ];
+    const sparkles = Array.from({ length: 18 }, (_, i) => {
+      const inner = i % 3 === 0;
+      return {
+        angle: (i / 18) * Math.PI * 2 + (i % 4) * 0.16,
+        radius: inner ? (284 + (i * 11) % 34) : (338 + (i * 29) % 58),
+        size: inner ? (18 + (i % 3) * 5) : (22 + (i % 4) * 6),
+        phase: i * 0.82,
+        speed: 1.2 + (i % 5) * 0.32,
+        star: i % 2 === 0 || inner,
+      };
+    });
+    const bokehs = Array.from({ length: 6 }, (_, i) => ({
+      angle: (i / 6) * Math.PI * 2 + 0.4,
+      radius: 344 + (i % 2) * 32,
+      size: 30 + (i % 3) * 10,
+      phase: i * 1.15,
+      speed: 0.75 + (i % 3) * 0.2,
+    }));
+    const dustPool = Array.from({ length: 14 }, () => ({ active: false, x: 0, y: 0, vx: 0, vy: 0, age: 0, life: 0.65, size: 2.4 }));
+
+    let disposed = false, paused = false, visible = true, raf = 0, previous = null, elapsed = 0;
+    let intro = (reduced && reduced.matches) ? 1 : 0;
+    let exciteGoal = 0, excite = 0, ripple = 0, dustCooldown = 0;
+
+    function organicFlap(b, t, boost) {
+      const raw = 0.5 + 0.5 * Math.cos(b.wingPhase * Math.PI * 2);
+      const burst = 0.5 + 0.5 * Math.sin(t * 0.7 + b.phase);
+      const shaped = Math.pow(raw, 0.72);
+      const activeFlap = 0.28 + 0.72 * (shaped * (0.75 + 0.25 * burst));
+      if (b.perched) {
+        const cycle = (t * 0.25 + b.phase) % 1;
+        const idleFlap = cycle < 0.26
+          ? 0.82 - 0.44 * Math.sin((cycle / 0.26) * Math.PI * 2)
+          : 0.82 + 0.05 * Math.sin(t * 2.2);
+        return idleFlap + (activeFlap - idleFlap) * Math.min(1, boost * 1.4);
+      }
+      return activeFlap;
+    }
+
+    function butterflyPos(b, t, introEase) {
+      let angle = b.angle, lifeAlpha = 1, zScale = 1;
+      if (b.wander) {
+        const cycle = (t * 0.14 + b.phase * 0.15) % 1;
+        angle += Math.sin(cycle * Math.PI * 2) * b.arcSpeed;
+        const arcWave = Math.sin(cycle * Math.PI);
+        lifeAlpha = Math.min(1, arcWave * 1.55);
+        zScale = 0.86 + 0.24 * arcWave;
+      }
+      const introOffset = (1 - introEase) * 26;
+      const radius = b.radius + excite * (b.perched ? 10 : 26) + introOffset;
+      const bobX = Math.sin(t * 0.9 + b.phase) * b.driftAmp;
+      const bobY = Math.cos(t * 1.15 + b.phase) * b.driftAmp;
+      return {
+        x: 500 + Math.cos(angle) * radius + bobX,
+        y: 500 + Math.sin(angle) * radius + bobY,
+        lifeAlpha: lifeAlpha * introEase,
+        zScale: zScale * (0.86 + 0.14 * introEase),
+      };
+    }
+
+    function paint() {
+      if (disposed || !canvas.width) return;
+      const edge = canvas.width;
+      ctx.setTransform(edge / 1000, 0, 0, edge / 1000, 0, 0);
+      ctx.clearRect(0, 0, 1000, 1000);
+      const isReduce = !!(reduced && reduced.matches);
+      const introEase = isReduce ? 1 : 1 - Math.pow(1 - intro, 3);
+      const t = isReduce ? 0 : elapsed;
+
+      ctx.save();
+      ctx.globalAlpha = (0.92 + 0.08 * Math.sin(t * 1.1)) * introEase;
+      ctx.drawImage(isDark() ? assets.haloDark : assets.haloLight, 0, 0, 1000, 1000);
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(500, 500);
+      ctx.rotate(-t * 0.16);
+      ctx.globalAlpha = (0.62 + 0.22 * Math.sin(t * 0.9)) * introEase;
+      ctx.drawImage(assets.ribbon, -500, -500, 1000, 1000);
+      ctx.restore();
+
+      if (ripple > 0 && ripple < 1) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(175, 206, 250, ' + ((1 - ripple) * 0.78) + ')';
+        ctx.lineWidth = 6 * (1 - ripple * 0.55);
+        ctx.beginPath();
+        ctx.arc(500, 500, 329 + ripple * 96, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(500, 500);
+      ctx.rotate(t * 0.36);
+      ctx.globalAlpha = (0.72 + 0.22 * Math.sin(t * 1.5)) * introEase;
+      ctx.drawImage(assets.lightArc, -500, -500, 1000, 1000);
+      ctx.restore();
+
+      bokehs.forEach((bk) => {
+        const pulse = 0.5 + 0.5 * Math.sin(t * bk.speed + bk.phase);
+        const a = bk.angle + Math.sin(t * 0.2 + bk.phase) * 0.06;
+        const sz = bk.size * (0.88 + 0.24 * pulse);
+        ctx.save();
+        ctx.globalAlpha = (0.28 + 0.42 * pulse) * introEase;
+        ctx.drawImage(assets.bokehSprite, 500 + Math.cos(a) * bk.radius - sz / 2, 500 + Math.sin(a) * bk.radius - sz / 2, sz, sz);
+        ctx.restore();
+      });
+
+      dustPool.forEach((d) => {
+        if (!d.active) return;
+        const k = 1 - d.age / d.life;
+        ctx.save();
+        ctx.globalAlpha = k * 0.9;
+        ctx.fillStyle = 'rgba(170, 202, 248, 0.72)';
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.size * (0.8 + 0.7 * k), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.size * 0.48 * k, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      sparkles.forEach((s) => {
+        const pulse = Math.pow(0.5 + 0.5 * Math.sin(t * s.speed + s.phase), 2);
+        const a = s.angle + Math.sin(t * 0.35 + s.phase) * 0.035;
+        const sz = s.size * (0.75 + 0.35 * pulse);
+        ctx.save();
+        ctx.globalAlpha = (0.22 + 0.78 * pulse) * introEase;
+        ctx.drawImage(s.star ? assets.starSprite : assets.bokehSprite, 500 + Math.cos(a) * s.radius - sz / 2, 500 + Math.sin(a) * s.radius - sz / 2, sz, sz);
+        ctx.restore();
+      });
+
+      butterflies.forEach((b) => {
+        const cur = butterflyPos(b, t, introEase);
+        if (cur.lifeAlpha <= 0.02) return;
+        const prev = butterflyPos(b, t - 0.05, introEase);
+        const tangentLean = b.perched ? 0 : Math.max(-0.22, Math.min(0.22, ((cur.x - prev.x) * 0.12 - (cur.y - prev.y) * 0.06)));
+        const flap = organicFlap(b, t, excite);
+        const leftPersp = 1 - Math.max(0, b.tilt) * 0.45;
+        const rightPersp = 1 - Math.max(0, -b.tilt) * 0.45;
+        const sc = b.scale * cur.zScale;
+
+        ctx.save();
+        ctx.translate(cur.x, cur.y);
+        ctx.rotate(b.rot + tangentLean + (b.perched ? 0 : Math.sin(t * 0.8 + b.phase) * 0.06));
+        ctx.scale(sc, sc);
+        ctx.globalAlpha = cur.lifeAlpha;
+
+        if (!isDark()) {
+          ctx.save();
+          ctx.translate(6 + excite * 3, 10 + excite * 4);
+          ctx.globalAlpha = cur.lifeAlpha * 0.85;
+          ctx.save();
+          ctx.scale(flap * leftPersp, 1);
+          ctx.drawImage(assets.wingShadow, -assets.wingShadow.width, -assets.wingShadow.height * 0.52);
+          ctx.restore();
+          ctx.save();
+          ctx.scale(-flap * rightPersp, 1);
+          ctx.drawImage(assets.wingShadow, -assets.wingShadow.width, -assets.wingShadow.height * 0.52);
+          ctx.restore();
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.scale(flap * leftPersp, 1);
+        ctx.drawImage(assets.wing, -assets.wing.width, -assets.wing.height * 0.52);
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(0, b.tilt * 3);
+        ctx.scale(-flap * rightPersp, 1);
+        ctx.drawImage(assets.wing, -assets.wing.width, -assets.wing.height * 0.52);
+        ctx.restore();
+
+        ctx.drawImage(assets.body, -assets.body.width / 2, -32);
+        ctx.restore();
+      });
+    }
+
+    function active() {
+      return !disposed && visible && !document.hidden && !paused
+        && item.animated === true && !(reduced && reduced.matches);
+    }
+
+    function tick(now) {
+      raf = 0;
+      if (!host.isConnected || !active()) { previous = null; return; }
+      if (previous !== null) {
+        const dt = Math.min((now - previous) / 1000, 0.08);
+        elapsed += dt;
+        if (intro < 1) intro = Math.min(1, intro + dt * 1.85);
+        exciteGoal = Math.max(0, exciteGoal - dt * 1.1);
+        excite += (exciteGoal - excite) * Math.min(1, dt * 11);
+        butterflies.forEach((b) => { b.wingPhase += dt * b.flapHz * (1 + excite * 1.35); });
+        if (ripple > 0) {
+          ripple += dt * 1.35;
+          if (ripple >= 1) ripple = 0;
+        }
+        dustPool.forEach((d) => {
+          if (!d.active) return;
+          d.age += dt;
+          if (d.age >= d.life) d.active = false;
+          else { d.x += d.vx * dt; d.y += d.vy * dt; }
+        });
+        dustCooldown -= dt * (1 + excite * 2.5);
+        if (dustCooldown <= 0) {
+          dustCooldown = 0.14;
+          const flyer = butterflies[1 + Math.floor(Math.random() * (butterflies.length - 1))];
+          const pos = butterflyPos(flyer, elapsed, 1);
+          if (pos.lifeAlpha > 0.35) {
+            const slot = dustPool.find((d) => !d.active);
+            if (slot) {
+              slot.active = true;
+              slot.x = pos.x + (Math.random() - 0.5) * 24;
+              slot.y = pos.y + (Math.random() - 0.5) * 24;
+              slot.vx = (Math.random() - 0.5) * 18;
+              slot.vy = -8 - Math.random() * 14;
+              slot.age = 0;
+              slot.life = 0.58 + Math.random() * 0.3;
+              slot.size = 2.2 + Math.random() * 1.6;
+            }
+          }
+        }
+      }
+      previous = now;
+      paint();
+      raf = requestAnimationFrame(tick);
+    }
+
+    function update() {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      previous = null;
+      if (reduced && reduced.matches) intro = 1;
+      paint();
+      if (active()) raf = requestAnimationFrame(tick);
+    }
+
+    function resize() {
+      const width = Math.max(1, Math.round(host.getBoundingClientRect().width * 1.52 * Math.min(devicePixelRatio || 1, 2)));
+      if (canvas.width !== width || canvas.height !== width) {
+        canvas.width = width;
+        canvas.height = width;
+      }
+      paint();
+    }
+
+    function triggerExcite() {
+      if (disposed || !active()) return;
+      exciteGoal = 1.0;
+      if (ripple === 0) ripple = 0.01;
+      if (!raf) update();
+    }
+
+    host.addEventListener('mouseenter', triggerExcite);
+    host.addEventListener('click', triggerExcite);
+
+    const resizeObserver = window.ResizeObserver ? new ResizeObserver(resize) : null;
+    const intersection = window.IntersectionObserver
+      ? new IntersectionObserver((entries) => { visible = entries[0].isIntersecting; update(); })
+      : null;
+    const themeObserver = window.MutationObserver
+      ? new MutationObserver(() => paint())
+      : null;
+    if (resizeObserver) resizeObserver.observe(host);
+    if (intersection) intersection.observe(host);
+    if (themeObserver) themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    if (reduced && reduced.addEventListener) reduced.addEventListener('change', update);
+    document.addEventListener('visibilitychange', update);
+
+    const controller = {
+      ready: Promise.resolve(),
+      setPaused(value) { paused = Boolean(value); update(); },
+      destroy() {
+        disposed = true;
+        if (raf) cancelAnimationFrame(raf);
+        host.removeEventListener('mouseenter', triggerExcite);
+        host.removeEventListener('click', triggerExcite);
+        if (resizeObserver) resizeObserver.disconnect();
+        if (intersection) intersection.disconnect();
+        if (themeObserver) themeObserver.disconnect();
+        if (reduced && reduced.removeEventListener) reduced.removeEventListener('change', update);
+        document.removeEventListener('visibilitychange', update);
+        canvas.remove();
+        BAND.paintedFrames.delete(host);
+      },
+    };
+    this.paintedFrames.set(host, controller);
+    resize();
+    if (active()) raf = requestAnimationFrame(tick);
     return controller;
   },
 
@@ -637,3 +1532,8 @@ Object.assign(BAND, {
     document.body.appendChild(mask);
     cls.focus();
   }});
+
+
+
+
+

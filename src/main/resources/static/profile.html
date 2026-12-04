@@ -60,10 +60,10 @@
             <button id="pn-subtab-frame" type="button" role="tab" aria-selected="false" aria-controls="pn-subpanel-frame" tabindex="-1" data-pn-subtab="frame">头像框</button>
           </div>
           <div id="pn-subpanel-avatar" role="tabpanel" aria-labelledby="pn-subtab-avatar">
-            <div class="pn-field"><div class="pn-field-heading"><span>预置头像</span></div><div id="av-grid" class="av-groups"></div><div class="av-picked"><strong id="av-name">不用头像</strong><p id="av-desc" hidden></p></div><p class="pn-help">从共享头像清单中选择，或用姓名首字。</p></div>
+            <div class="pn-field"><div class="pn-field-heading"><span>预置头像</span></div><div id="av-grid" class="av-groups"></div><div class="av-picked"><strong id="av-name">不用头像</strong><p id="av-desc" hidden></p></div></div>
           </div>
           <div id="pn-subpanel-frame" role="tabpanel" aria-labelledby="pn-subtab-frame" hidden>
-            <div class="pn-field"><div class="pn-field-heading"><span>预置头像框</span></div><div id="fr-grid" class="av-groups"></div><div class="av-picked"><strong id="fr-name">不用头像框</strong><p id="fr-desc" hidden></p></div><p class="pn-help">头像框只装饰头像，不会替换头像本身。</p></div>
+            <div class="pn-field"><div class="pn-field-heading"><span>预置头像框</span></div><div id="fr-grid" class="av-groups"></div><div class="av-picked"><strong id="fr-name">不用头像框</strong><p id="fr-desc" hidden></p></div></div>
           </div>
         </div>
         <div id="pn-panel-details" role="tabpanel" aria-labelledby="pn-tab-details" hidden>
@@ -71,7 +71,7 @@
           <div class="pn-field"><label for="f-birthday">生日<span id="bd-state"></span></label><input id="f-birthday" type="date" class="band-input" aria-describedby="bd-state bd-note"><div class="pn-birthday-actions"><button id="clear-bd" class="pf-link" type="button" data-band-ripple>清空生日</button><button id="undo-bd" class="pf-link" type="button" data-band-ripple hidden>撤销清空</button></div><p class="pn-help" id="bd-note">填了生日，全团会在那天看到你的生日通告；公开处只显示月-日。</p></div>
         </div>
       </fieldset>
-      <div class="pn-actions"><button id="edit-cancel" class="go go-ghost go-sm" type="button" data-band-ripple>取消</button><button id="save" class="go go-sm" type="submit" data-band-ripple>保存</button></div>
+      <div class="pn-actions"><p class="pn-actions-note" id="adorn-note" hidden></p><div class="pn-actions-btns"><button id="edit-cancel" class="go go-ghost go-sm" type="button" data-band-ripple>取消</button><button id="save" class="go go-sm" type="submit" data-band-ripple>保存</button></div></div>
     </form>
     <p class="pn-status" id="save-status" role="status" aria-live="polite"></p>
   </section>
@@ -180,9 +180,17 @@ function changedFields() {
   if(!profile)return [];const v=draft(),out=[];
   if((profile.avatar||null)!==v.avatar)out.push('头像');if((profile.avatarFrame||null)!==v.avatarFrame)out.push('头像框');if((profile.intro||'')!==v.intro.trim())out.push('简介');if((profile.contact||'')!==v.contact.trim())out.push('联系方式');if((profile.birthday||null)!==v.birthday)out.push('生日');return out;
 }
-function selectGroup(group) { el('pn-workspace').dataset.group=group;document.querySelectorAll('[data-pn-tab]').forEach(b=>{const on=b.dataset.pnTab===group;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;el('pn-panel-'+b.dataset.pnTab).hidden=!on;}); }
+function selectGroup(group) { el('pn-workspace').dataset.group=group;document.querySelectorAll('[data-pn-tab]').forEach(b=>{const on=b.dataset.pnTab===group;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;el('pn-panel-'+b.dataset.pnTab).hidden=!on;});syncAdornNote(); }
 // #260：内外两层 tablist 各自独立——内层只切「头像 / 头像框」，不改外层选中，也不碰草稿。
-function selectAdorn(group) { document.querySelectorAll('[data-pn-subtab]').forEach(b=>{const on=b.dataset.pnSubtab===group;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;el('pn-subpanel-'+b.dataset.pnSubtab).hidden=!on;}); }
+function selectAdorn(group) { document.querySelectorAll('[data-pn-subtab]').forEach(b=>{const on=b.dataset.pnSubtab===group;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;el('pn-subpanel-'+b.dataset.pnSubtab).hidden=!on;});syncAdornNote(); }
+// 装扮的两条说明（头像 / 头像框）统一放在操作栏下面那条横线之下，由当前内层 tab 决定文案。
+function syncAdornNote() {
+  const onAdorn = el('pn-tab-avatar').getAttribute('aria-selected') === 'true';
+  const onFrame = el('pn-subtab-frame').getAttribute('aria-selected') === 'true';
+  const note = el('adorn-note');
+  note.hidden = !onAdorn;
+  note.textContent = onFrame ? '头像框只装饰头像，不会替换头像本身。' : '从共享头像清单中选择，或用姓名首字。';
+}
 function closeEdit() { editing=false;leaving=false;el('pf-edit').hidden=true;el('pn-workspace').classList.remove('pn-editing');el('edit-btn').disabled=false;el('edit-btn').setAttribute('aria-expanded','false');fillForm();el('edit-btn').focus({preventScroll:true}); }
 async function canLeave() {
   if(!editing)return true;
@@ -219,7 +227,7 @@ el('pn-form').addEventListener('submit',async e=>{
   let updated;
   try { updated=await BAND.must('/api/me/profile',{method:'PUT',body}); }
   catch(err){saveMotion.fail();el('save-status').textContent='保存失败，草稿已保留，可以重试。';}
-  if(updated){profile=updated;await saveMotion.success();closeEdit();el('pn-status').textContent='名片已保存';}
+  if(updated){profile=updated;BAND.syncMe({avatar:updated.avatar,avatarFrame:updated.avatarFrame});fillForm();await saveMotion.success();el('save-status').textContent='已保存';BAND.toast('名片已保存','success');}
   el('pn-fields').disabled=false;el('edit-cancel').disabled=false;document.querySelectorAll('[data-pn-tab]').forEach(b=>b.disabled=false);
 });
 window.addEventListener('beforeunload',e=>{if(!leaving&&editing&&changedFields().length){e.preventDefault();e.returnValue='';}});

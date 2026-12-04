@@ -1,5 +1,5 @@
 {
-  "_comment": "头像框清单——唯一权威（docs/14 §14.6.4）。member.avatar_frame 存这里 id，服务端校验 ∈ 本清单 ∪ {null}，前端读同一份渲染。框是独立装饰层，不替换头像；dir 下固定有 assets/tree.webp、still.webp、leaf-1..5.webp。条目可带可选字符串 description（纯文本说明，渲染在选中框名称下方）——与头像同一口径：文案人工定稿后才写，没定稿就省略。",
+  "_comment": "头像框清单——唯一权威（docs/14 §14.6.4）。member.avatar_frame 存这里 id，服务端校验 ∈ 本清单 ∪ {null}，前端读同一份渲染。框是独立装饰层，不替换头像；dir 下固定有 assets/。条目可带可选字符串 description（纯文本说明，渲染在选中框名称下方）——与头像同一口径：文案人工定稿后才写，没定稿就省略。可选 render 决定渲染器（缺省 leaves = 秋日树那套）；可选 snow 是雪花框的参数（density / duration / angle / size / loop）。",
   "frames": [
     {
       "id": "autumn-wrap",
@@ -7,7 +7,31 @@
       "dir": "autumn-wrap",
       "file": "still.webp",
       "animated": true,
-      "description": "无边落木萧萧下"
+      "description": "无边落木萧萧下。"
+    },
+    {
+      "id": "snow-wrap",
+      "name": "初雪",
+      "dir": "snow-wrap",
+      "file": "preview.webp",
+      "animated": true,
+      "render": "snow",
+      "snow": {
+        "density": 180,
+        "duration": 7,
+        "angle": 21,
+        "size": 0.8,
+        "loop": true
+      },
+      "description": "冬天最盛大的无声告白。"
+    },
+    {
+      "id": "star-butterfly",
+      "name": "蝶与星",
+      "dir": "star-butterfly",
+      "file": "still.webp",
+      "animated": true,
+      "description": "星河欲转千帆舞"
     }
   ]
 }

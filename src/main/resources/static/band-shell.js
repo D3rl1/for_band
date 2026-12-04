@@ -1047,6 +1047,20 @@ Object.assign(BAND, {
     return me;
   },
 
+  /** 本人资料保存后同步更新全页共享的头像与头像框（左上角侧栏、手机顶栏、个人栏与 `band_me` 缓存）。 */
+  syncMe(patch) {
+    if (!patch || typeof patch !== 'object') return;
+    const next = Object.assign({}, this._me || this.cachedMe() || {}, patch);
+    this._me = next;
+    try { sessionStorage.setItem('band_me', JSON.stringify(next)); } catch (e) { /* 隐私模式 */ }
+    if (this.skeleton) {
+      if (this.skeleton.av) this.paintAvatar(this.skeleton.av, next);
+      if (this.skeleton.mav) this.paintAvatar(this.skeleton.mav, next);
+    }
+    const popAv = document.querySelector('#profile .p-av');
+    if (popAv) this.paintAvatar(popAv, next);
+  },
+
   /**
    * 「界面的活性」的唯一入口（`docs/14` §14.6.4；算法与取值见 `ALIVE` 那段注释）。
    * 参数是**常驻容器**（重渲染不重建的那些节点）；数据写完**之后**才调用 ——
