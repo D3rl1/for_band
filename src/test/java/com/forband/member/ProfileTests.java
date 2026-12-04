@@ -112,20 +112,27 @@ class ProfileTests extends IntegrationTestBase {
         for (JsonNode item : frames) {
             String id = item.path("id").asText();
             String dir = item.path("dir").asText();
-            String preview = item.path("file").asText("still.webp");
+            String preview = item.path("file").asText("");
             assertFalse(id.isBlank(), "每条都要有 id");
             assertFalse(dir.isBlank(), "每条都要有 dir");
             assertTrue(ids.add(id), "框 id 不能撞车：" + id);
-            assertTrue(new ClassPathResource(
-                            "static/vendor/avatar-frames/" + dir + "/assets/" + preview).exists(),
-                    "预览素材缺失：" + dir + "/assets/" + preview);
-            if ("autumn-wrap".equals(id)) {
-                for (String file : new String[]{"tree.webp", "still.webp",
-                        "leaf-1.webp", "leaf-2.webp", "leaf-3.webp", "leaf-4.webp", "leaf-5.webp"}) {
-                    assertTrue(new ClassPathResource(
-                                    "static/vendor/avatar-frames/" + dir + "/assets/" + file).exists(),
-                            "运行素材缺失：" + dir + "/assets/" + file);
-                }
+            // 素材契约按渲染器与框类型分：
+            // 叶片类（autumn-wrap）= 树 + 静帧 + 五片叶；雪花类 = 静帧 + 清单 file 指向的预览图；纯 Canvas（star-butterfly）= 静帧。
+            boolean snow = "snow".equals(item.path("render").asText());
+            String[] files;
+            if (snow) {
+                files = new String[]{"still.webp", preview};
+            } else if ("autumn-wrap".equals(id)) {
+                files = new String[]{"tree.webp", "still.webp",
+                    "leaf-1.webp", "leaf-2.webp", "leaf-3.webp", "leaf-4.webp", "leaf-5.webp"};
+            } else {
+                files = new String[]{"still.webp", preview};
+            }
+            for (String file : files) {
+                assertFalse(file.isBlank(), "清单条目缺少 file：" + id);
+                assertTrue(new ClassPathResource(
+                                "static/vendor/avatar-frames/" + dir + "/assets/" + file).exists(),
+                        "运行素材缺失：" + dir + "/assets/" + file);
             }
         }
     }

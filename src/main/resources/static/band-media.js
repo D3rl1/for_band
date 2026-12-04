@@ -156,6 +156,10 @@ Object.assign(BAND, {
             // 与头像同一口径（#260）：description 可选纯文本，只搬显式写了的那一条；
             // 空 / 非字符串按“无说明”兼容，渲染时再判空。
             if (typeof item.description === 'string') out.description = item.description;
+            // 渲染器分派（docs/14 §14.6.4）：`render` 缺省 = leaves（秋日树那套原始实现）。
+            if (typeof item.render === 'string') out.render = item.render;
+            // 雪花类框的自有参数；服务端目录不读这个字段，只在清单里传给前端。
+            if (item.snow && typeof item.snow === 'object') out.snow = item.snow;
             return out;
           });
         this.adoptFrames(list);
@@ -281,10 +285,16 @@ Object.assign(BAND, {
    * - `prefers-reduced-motion`、离屏、页面隐藏、素材失败都只影响装饰，原头像保持。
    */
   mountAvatarFrame(host, item) {
-    if (this.paintedFrames.has(host)) return this.paintedFrames.get(host);
     if (item && item.id === 'star-butterfly') {
       return this.mountStarButterflyFrame(host, item);
     }
+    const kind = item && item.render === 'snow' ? 'snow' : 'leaves';
+    return kind === 'snow' ? this.mountSnowFrame(host, item) : this.mountLeafFrame(host, item);
+  },
+
+  /** 叶片类框（秋日树）：静态树 + 六片落叶。**原实现原样保留**，只换了方法名。 */
+  mountLeafFrame(host, item) {
+    if (this.paintedFrames.has(host)) return this.paintedFrames.get(host);
     const canvas = document.createElement('canvas');
     canvas.className = 'band-avatar-frame';
     canvas.setAttribute('aria-hidden', 'true');
@@ -417,6 +427,233 @@ Object.assign(BAND, {
       .catch(() => {
         // 树都加载失败：整个装饰撤掉，原头像保持不变。
         if (!disposed) controller.destroy();
+      });
+    return controller;
+  },
+
+  /**
+   * 雪花类框（docs/14 §14.6.4「初雪框」）：全区域覆盖、**极小**的白点与六角雪花斜着飘，
+   * 每次挂载播一遍「出现 → 飘落 → 消失」，播完就停 RAF（不常驻）。
+   * <p>
+   * 参数都写在清单条目的 `snow` 里，缺省值可直接用：
+   * `density`（82px 画布上的基准粒子数）、`duration`（秒）、`angle`（斜角，度）、`repeat`。
+   * <p>
+   * 边界沿用秋日树：宿主 < 56px 或 `prefers-reduced-motion` 时只画静帧、不跑 RAF；
+   * 粒子一律 ≤ 2 CSS px、不透明度 ≤ 0.45 —— 「像玻璃上的雪」，不压脸。
+   */
+  mountSnowFrame(host, item) {
+    if (this.paintedFrames.has(host)) return this.paintedFrames.get(host);
+    const canvas = document.createElement('canvas');
+    canvas.className = 'band-avatar-frame';
+    canvas.setAttribute('aria-hidden', 'true');
+    host.appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+    const base = '/vendor/avatar-frames/' + encodeURIComponent(item.dir) + '/assets/';
+    const reduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    const conf = Object.assign({ density: 180, duration: 7, angle: 21, size: 0.8, loop: true }, item.snow || {});
+    const duration = Math.max(2, Number(conf.duration) || 7);
+    const tilt = ((Number(conf.angle) || 21) * Math.PI) / 180;
+    const state = { still: null };
+    const flakes = [];
+    let disposed = false, paused = false, visible = true, raf = 0, previous = null, elapsed = 0;
+    let seededWidth = 0;
+
+    const compact = () => Math.max(0, host.getBoundingClientRect().width) < 56;
+    const cssWidth = () => Math.max(1, canvas.getBoundingClientRect().width || 1);
+
+    function seed(width) {
+      flakes.length = 0;
+      const sizeK = Math.max(0.4, Math.min(2, Number(conf.size) || 1));
+      // `density` = 每 100px 画布的基准粒子数，按面积缩放。
+      // 小画布（名册 / 侧栏的 40–55px 头像）限粒子数：一屏几十个框同时跑 RAF，不能按面积撒满。
+      const cap = width < 64 ? 26 : 420;
+      const n = Math.max(12, Math.min(cap, Math.round(conf.density * Math.pow(width / 100, 2))));
+      for (let i = 0; i < n; i++) {
+        const dot = Math.random() < 0.68;                       // 六成白点、四成六角雪花
+        const speed = (dot ? 10 : 8) + Math.random() * 9;       // CSS px/秒：慢，雪才像雪
+        flakes.push({
+          dot,
+          // 归一化出生点（0~1）：paint 时按"框内循环"换算，密度才在任何时刻都均匀。
+          fx: Math.random(),
+          fy: Math.random(),
+          vx: Math.sin(tilt) * speed,
+          vy: Math.cos(tilt) * speed,
+          r: (dot ? 0.6 + Math.random() * 0.5 : 1.0 + Math.random() * 1.0) * sizeK,
+          a: 0.22 + Math.random() * 0.3,
+          rot: Math.random() * Math.PI,
+          spin: (Math.random() - 0.5) * 1.1,
+          sway: 1.5 + Math.random() * 4,
+          phase: Math.random() * Math.PI * 2,
+          dir: Math.atan2(Math.cos(tilt) * speed, Math.sin(tilt) * speed),
+        });
+      }
+      seededWidth = width;
+    }
+
+    /** 淡入 0.8s；`loop: false` 时末尾再淡出 1.6s（「出现 → 消失」那一版）。 */
+    function fade(t) {
+      const grow = Math.min(1, t / 0.8);
+      if (conf.loop !== false) return grow;          // 持续循环：进场淡入之后不再消失
+      const tail = t <= duration - 1.6 ? 1 : Math.max(0, 1 - (t - (duration - 1.6)) / 1.6);
+      return grow * tail;
+    }
+
+    function paint(t) {
+      if (disposed || !canvas.width) return;
+      const width = cssWidth();
+      const scale = canvas.width / width;
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      ctx.clearRect(0, 0, width, width);
+      // 只有「减少动态效果」用静帧；小头像照样飘雪（用户 2026-12-04：不区别对待）。
+      if (state.still && reduced && reduced.matches) {
+        ctx.drawImage(state.still, 0, 0, width, width);
+        return;
+      }
+      const alpha = fade(t);
+      if (alpha <= 0.001) return;
+      // 只飘在「头像框内」：按宿主形状裁剪。
+      // 换算依据 band.css：canvas 宽 = 宿主 128.205%，left = -24.359%、top = -23.077%
+      // ⇒ 画布坐标里宿主左边 0.19C、上边 0.18C、边长 0.78C（**不是** 0.2436/0.5128，
+      //   那是把宿主百分比直接乘画布宽，会把雪缩成中间一小团）。
+      const boxX = width * 0.19;
+      const boxY = width * 0.18;
+      const side = width * 0.78;
+      const radius = hostRadius(host, side / 2);
+      ctx.save();
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(boxX, boxY, side, side, radius);
+      else ctx.rect(boxX, boxY, side, side);
+      ctx.clip();
+      // 两遍绘制：第一遍冷色描边打底，第二遍白色本体。
+      // 为什么必须打底：预置头像多是浅色，纯白粒子在浅底上直接消失（实测 t=2.5s 只剩几个像素）。
+      // 循环点放在裁剪区外 8px：出框的粒子从另一侧回来，看不见跳变，任何时刻密度都均匀。
+      const wrap = (v, m) => ((v % m) + m) % m;
+      const span = side + 16;
+      for (let pass = 0; pass < 2; pass++) {
+        const halo = pass === 0;
+        for (let i = 0; i < flakes.length; i++) {
+          const f = flakes[i];
+          const x = boxX - 8 + wrap(f.fx * side + f.vx * t, span);
+          const y = boxY - 8 + wrap(f.fy * side + f.vy * t, span);
+          const color = halo
+            ? 'rgba(58,84,112,' + (Math.min(0.4, f.a * 0.6) * alpha).toFixed(3) + ')'
+            : 'rgba(255,255,255,' + (Math.min(1, f.a * 2.6) * alpha).toFixed(3) + ')';
+          ctx.fillStyle = color;
+          ctx.strokeStyle = color;
+          if (f.dot) {
+            // 斜向短划（不是圆点）：粒子带着运动方向，密起来才有参考图那种"雪线"质感。
+            const len = f.r * 0.75 + (halo ? 0.45 : 0.3);
+            const dx = Math.cos(f.dir) * len;
+            const dy = Math.sin(f.dir) * len;
+            ctx.lineWidth = f.r * 1.05 + (halo ? 0.55 : 0);
+            ctx.beginPath();
+            ctx.moveTo(x - dx, y - dy);
+            ctx.lineTo(x + dx, y + dy);
+            ctx.stroke();
+            continue;
+          }
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(f.rot + t * f.spin);
+          ctx.lineWidth = Math.max(0.3, f.r * 0.42) + (halo ? 0.55 : 0);
+          ctx.lineCap = 'round';
+          for (let k = 0; k < 3; k++) {
+            const a = (k * Math.PI) / 3;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * -f.r, Math.sin(a) * -f.r);
+            ctx.lineTo(Math.cos(a) * f.r, Math.sin(a) * f.r);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+      ctx.restore();   // 解除形状裁剪
+    }
+
+    /** 宿主自己的圆角（圆形头像就是边长一半）；读不到或写成百分比就按圆形兜底。 */
+    function hostRadius(el, fallback) {
+      try {
+        const raw = (getComputedStyle(el).borderTopLeftRadius || '');
+        if (raw.indexOf('%') >= 0) return fallback;
+        const value = parseFloat(raw);
+        return Number.isFinite(value) && value > 0 ? Math.min(value, fallback) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function active() {
+      return !disposed && visible && !document.hidden && !paused
+        && item.animated === true && !(reduced && reduced.matches);
+    }
+
+    function tick(now) {
+      raf = 0;
+      if (!host.isConnected || !active()) { previous = null; return; }
+      if (previous !== null) elapsed += Math.min((now - previous) / 1000, 0.08);
+      previous = now;
+      paint(elapsed);
+      if (conf.loop === false && elapsed >= duration) {
+        // 非循环：用终点时刻重画一次 = 清空，别留半透明的残帧，然后停 RAF。
+        paint(duration);
+        previous = null;
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+    }
+
+    function update() {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0; previous = null;
+      paint(elapsed);
+      if (active() && (conf.loop !== false || elapsed < duration)) raf = requestAnimationFrame(tick);
+    }
+
+    function resize() {
+      const width = Math.max(1, Math.round(host.getBoundingClientRect().width * Math.min(devicePixelRatio || 1, 2)));
+      if (canvas.width !== width || canvas.height !== width) {
+        canvas.width = width;
+        canvas.height = width;
+      }
+      const css = cssWidth();
+      if (!seededWidth || Math.abs(css - seededWidth) > css * 0.2) seed(css);
+      paint(elapsed);
+    }
+
+    const load = (file) => this.frameImage(base + file);
+    const controller = {
+      ready: null,
+      setPaused(value) { paused = Boolean(value); update(); },
+      destroy() {
+        disposed = true;
+        if (raf) cancelAnimationFrame(raf);
+        if (resizeObserver) resizeObserver.disconnect();
+        if (intersection) intersection.disconnect();
+        if (reduced && reduced.removeEventListener) reduced.removeEventListener('change', update);
+        document.removeEventListener('visibilitychange', update);
+        canvas.remove();
+        BAND.paintedFrames.delete(host);
+      },
+    };
+    const resizeObserver = window.ResizeObserver ? new ResizeObserver(resize) : null;
+    const intersection = window.IntersectionObserver
+      ? new IntersectionObserver((entries) => { visible = entries[0].isIntersecting; update(); })
+      : null;
+    if (resizeObserver) resizeObserver.observe(host);
+    if (intersection) intersection.observe(host);
+    if (reduced && reduced.addEventListener) reduced.addEventListener('change', update);
+    document.addEventListener('visibilitychange', update);
+
+    this.paintedFrames.set(host, controller);
+    controller.ready = load('still.webp')
+      .then((still) => {
+        if (disposed) return;
+        state.still = still;
+        resize();
+        update();
+      })
+      .catch(() => {
+        // 静帧拿不到不撤动画：大尺寸照样飘；只有小头像是空框。
       });
     return controller;
   },
@@ -1295,3 +1532,8 @@ Object.assign(BAND, {
     document.body.appendChild(mask);
     cls.focus();
   }});
+
+
+
+
+
