@@ -24,6 +24,14 @@
         "loop": true
       },
       "description": "冬天最盛大的无声告白。"
+    },
+    {
+      "id": "star-butterfly",
+      "name": "蝶与星",
+      "dir": "star-butterfly",
+      "file": "still.webp",
+      "animated": true,
+      "description": "星河欲转千帆舞"
     }
   ]
 }
