@@ -26,7 +26,7 @@ Object.assign(BAND, {
    */
   menu: [
     // ---- 日常视图（全员可见，按角色过滤）----
-    { view: '日常', group: '活动与演出', href: 'events.html',        title: '活动',    icon: 'calendar-days',     roles: NAV_ROLES.all },
+    { view: '日常', group: '活动与演出', href: 'events.html',        title: '主页',    icon: 'calendar-days',     roles: NAV_ROLES.all },
     { view: '日常', group: '活动与演出', href: 'concerts.html',      title: '演出',    icon: 'ticket',            roles: NAV_ROLES.all },
     // ⚠️ 2026-11-16 用户拍板：**「专场」从侧栏删掉**（"平常会不小心点进去"）——只留
     //    `concerts.html` 顶部那张「我们的专场」入口卡（`.sc-card.sc-entry`）。
@@ -251,10 +251,16 @@ Object.assign(BAND, {
     // （专页探针量到中轴 `x = 0.00`：整页内容还在骨架的 3 秒窗口里）。
     const host0 = document.getElementById('navbar');
     if (host0 && host0.parentNode.querySelector('table.tb, [data-count], .penta, .attbar')) {
-      mbody.classList.add('loading');
-      // ⚠️ **兜底**：个别页面**不调** `BAND.alive()`——少了它，骨架会把正文**一直**盖住
-      // （`.mbody.loading` 会把非骨架子元素一起藏掉）。正常路径是 `alive()` 里的 `endLoading()`。
-      setTimeout(() => this.endLoading(mbody), 3000);
+      // 防闪烁加载延迟（250ms）：250ms 内数据就位的快页面不闪骨架屏
+      mbody.__skelEnded = false;
+      mbody.__skelDelay = setTimeout(() => {
+        mbody.__skelDelay = 0;
+        if (mbody.__skelEnded) return;
+        mbody.classList.add('loading');
+        // ⚠️ **兜底**：个别页面**不调** `BAND.alive()`——少了它，骨架会把正文**一直**盖住
+        // （`.mbody.loading` 会把非骨架子元素一起藏掉）。正常路径是 `alive()` 里的 `endLoading()`。
+        mbody.__skelFallback = setTimeout(() => this.endLoading(mbody), 3000);
+      }, 250);
     }
 
     // 外观控件（配色 / 深浅，docs/14 §14.6.2b / #239）：所有标准导航页统一挂载，
@@ -796,7 +802,11 @@ Object.assign(BAND, {
       跑之前撤掉**——那一批"只播一次"的入场快照会把骨架一起拍进去，等入了场就已经是终态。
       幂等（重复调用只去掉一个类）。 */
   endLoading(mbody) {
-    if (mbody) mbody.classList.remove('loading');
+    if (!mbody) return;
+    mbody.__skelEnded = true;
+    if (mbody.__skelDelay) { clearTimeout(mbody.__skelDelay); mbody.__skelDelay = 0; }
+    if (mbody.__skelFallback) { clearTimeout(mbody.__skelFallback); mbody.__skelFallback = 0; }
+    mbody.classList.remove('loading');
   },
 
   /** 下拉刷新的"刷什么"（规格只写了形态、没写刷什么 ⇒ 见 `交接单` §三 移交事项）：
@@ -1241,7 +1251,7 @@ BAND.navigation = (() => {
     if(!a)a=document.createElement('a');
     a.classList.remove('pc-dback');a.classList.add('page-back');a.id=options.id||a.id||'page-back';a.dataset.bandReturn='';
     const href=target();a.href=href;
-    const name=href?.split('?')[0].slice(1),parentTitle=({'events.html':'活动列表','concerts.html':'演出列表','members.html':'团员名册','issues.html':'问题讨论','pieces.html':'曲谱库'})[name];
+    const name=href?.split('?')[0].slice(1),parentTitle=({'events.html':'主页','concerts.html':'演出列表','members.html':'团员名册','issues.html':'问题讨论','pieces.html':'曲谱库'})[name];
     a.setAttribute('aria-label',parentTitle?'返回'+parentTitle:'返回上一页');
     a.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg><span></span>';
     a.querySelector('span').textContent=parentTitle?'返回'+parentTitle:'返回';
