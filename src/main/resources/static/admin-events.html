@@ -27,97 +27,90 @@
 <body>
 <div id="navbar"></div>
 
-<!-- 2026-10-18 精装：两张表单卡桌面并排、手机上下叠；周几是药丸多选；列表一行一场。 -->
-<div class="adm-ev-forms">
-  <div class="adm-card">
-    <h3>单场活动</h3>
-    <form id="single-form" class="form-grid">
-      <div class="fld">
-        <label for="k-kind">类型</label>
-        <select id="k-kind" class="inp">
-          <option value="REHEARSAL">排练</option>
-          <option value="SECTION_CLASS">声部课</option>
-          <option value="DRESS_REHEARSAL">彩排</option>
-        </select>
-      </div>
-      <div class="fld">
-        <label for="k-title">标题</label>
-        <input id="k-title" class="inp" placeholder="必填" required>
-      </div>
-      <div class="fld">
-        <label for="k-date">日期</label>
-        <input id="k-date" type="date" class="inp" required>
-      </div>
-      <div class="fld">
-        <label for="k-start">开始</label>
-        <input id="k-start" type="time" class="inp" required>
-      </div>
-      <div class="fld">
-        <label for="k-end">结束</label>
-        <input id="k-end" type="time" class="inp" required>
-      </div>
-      <div class="fld">
-        <label for="k-section">声部</label>
-        <select id="k-section" class="inp" disabled></select>
-      </div>
-      <div class="fld span2">
-        <label for="k-location">地点</label>
-        <input id="k-location" class="inp" placeholder="选填">
-      </div>
-      <div class="fld span2 form-actions">
-        <button class="go adm-submit" type="submit" data-band-ripple>创建</button>
-      </div>
-    </form>
+<!-- 统一布置活动卡：按「基本信息 → 时间安排（一句话速填 + 默认折叠微调）→ 地点与提交」分层 -->
+<div class="adm-card adm-ev-composer">
+  <div class="adm-ev-head">
+    <div>
+      <h3>布置活动</h3>
+      <p class="adm-ev-sub">填写基本信息与时间即可布置；提交后自动清空表单，防止重复提交。</p>
+    </div>
   </div>
 
-  <div class="adm-card">
-    <h3>批量生成</h3>
-    <p class="chip mb-3">按星期几生成；节假日之后逐场取消。</p>
-    <form id="batch-form" class="form-grid">
-      <div class="fld">
-        <label for="b-kind">类型</label>
-        <select id="b-kind" class="inp">
-          <option value="REHEARSAL">排练</option>
-          <option value="SECTION_CLASS">声部课</option>
-        </select>
+  <form id="single-form" class="adm-ev-form">
+    <div class="adm-ev-group">
+      <p class="adm-ev-glabel">基本信息</p>
+      <div class="adm-ev-row cols-basic no-sec" id="k-basic-row">
+        <div class="fld">
+          <label for="k-kind">类型</label>
+          <select id="k-kind" class="inp">
+            <option value="REHEARSAL">排练</option>
+            <option value="SECTION_CLASS">声部课</option>
+            <option value="DRESS_REHEARSAL">彩排</option>
+          </select>
+        </div>
+        <div class="fld">
+          <label for="k-title">标题</label>
+          <input id="k-title" class="inp" placeholder="如：周日例行排练（必填）" required>
+        </div>
+        <div class="fld" id="k-sec-wrap" hidden>
+          <label for="k-section">声部</label>
+          <select id="k-section" class="inp" disabled></select>
+        </div>
       </div>
-      <div class="fld">
-        <label for="b-title">标题</label>
-        <input id="b-title" class="inp" placeholder="必填" required>
+    </div>
+
+    <div class="adm-ev-group">
+      <div class="adm-ev-ghead">
+        <p class="adm-ev-glabel">时间安排</p>
+        <button type="button" class="adm-ev-reuse" id="k-reuse-last" hidden></button>
       </div>
-      <div class="fld">
-        <label for="b-from">开始日期</label>
-        <input id="b-from" type="date" class="inp" required>
+      <div class="adm-ev-nlp">
+        <div class="adm-ev-nlp-bar">
+          <input id="k-nlp" class="inp" type="text" autocomplete="off" placeholder="一句话速填，如：本周日下午2点到5点">
+          <button type="button" class="adm-ev-nlp-help" id="k-nlp-toggle">示例</button>
+        </div>
+        <div class="adm-ev-timebar" id="k-timebar">
+          <span id="k-time-summary">尚未设定时间，可上方速填或点右侧手动选择</span>
+          <button type="button" class="adm-ev-timebar-toggle" id="k-manual-toggle" aria-expanded="false" aria-controls="k-manual-wrap">手动选择 ▾</button>
+        </div>
       </div>
-      <div class="fld">
-        <label for="b-to">结束日期</label>
-        <input id="b-to" type="date" class="inp" required>
+      <div class="adm-ev-manual" id="k-manual-wrap" hidden>
+        <div class="adm-ev-row cols-time3">
+          <div class="fld">
+            <label for="k-date">日期</label>
+            <input id="k-date" type="date" class="inp">
+          </div>
+          <div class="fld">
+            <label for="k-start">开始时间</label>
+            <input id="k-start" type="time" class="inp">
+          </div>
+          <div class="fld">
+            <label for="k-end">结束时间</label>
+            <input id="k-end" type="time" class="inp">
+          </div>
+        </div>
       </div>
-      <div class="fld span2">
-        <label>星期几（可多选）</label>
-        <div class="wds" id="b-weekdays"></div>
+    </div>
+
+    <div class="adm-ev-group">
+      <p class="adm-ev-glabel">地点与提交</p>
+      <div class="adm-ev-row cols-foot">
+        <div class="fld">
+          <label for="k-location">地点</label>
+          <input id="k-location" class="inp" placeholder="选填，如：学生活动中心 302">
+        </div>
+        <div class="form-actions">
+          <button class="go adm-submit" id="single-submit" type="submit" data-band-ripple>布置活动</button>
+        </div>
       </div>
-      <div class="fld">
-        <label for="b-start">开始</label>
-        <input id="b-start" type="time" class="inp" required>
-      </div>
-      <div class="fld">
-        <label for="b-end">结束</label>
-        <input id="b-end" type="time" class="inp" required>
-      </div>
-      <div class="fld">
-        <label for="b-section">声部</label>
-        <select id="b-section" class="inp" disabled></select>
-      </div>
-      <div class="fld">
-        <label for="b-location">地点</label>
-        <input id="b-location" class="inp" placeholder="选填">
-      </div>
-      <div class="fld span2 form-actions">
-        <button class="go adm-submit" type="submit" data-band-ripple>批量生成</button>
-      </div>
-    </form>
-  </div>
+    </div>
+  </form>
+</div>
+
+<!-- 布置成功后的行内明确反馈条 -->
+<div class="adm-ev-feedback" id="ev-feedback" role="status" aria-live="polite" hidden>
+  <span id="ev-feedback-text"></span>
+  <button type="button" class="go go-ghost go-sm" id="ev-feedback-jump">在下方列表中查看 ↓</button>
 </div>
 
 <div class="adm-sec">
@@ -125,10 +118,27 @@
   <span class="meta" id="ev-count">取消后整场排除统计</span>
 </div>
 
+<div class="adm-ev-toolbar">
+  <div class="adm-ev-pills" id="ev-kind-pills" role="tablist" aria-label="按类型筛选">
+    <button type="button" class="adm-ev-pill on" data-kind="">全部</button>
+    <button type="button" class="adm-ev-pill" data-kind="REHEARSAL">排练</button>
+    <button type="button" class="adm-ev-pill" data-kind="SECTION_CLASS">声部课</button>
+    <button type="button" class="adm-ev-pill" data-kind="DRESS_REHEARSAL">彩排</button>
+  </div>
+  <label class="adm-ev-chk">
+    <input type="checkbox" id="ev-hide-canceled">
+    <span>隐藏已取消</span>
+  </label>
+</div>
+
 <div class="adm-ev-list">
   <table class="tb adm-ev-table" id="admin-events-table">
     <tbody id="rows"></tbody>
   </table>
+  <div class="adm-ev-empty" id="ev-empty" hidden>
+    <span>当前筛选下暂无活动</span>
+    <button type="button" class="go go-ghost go-sm" id="ev-reset-filter">显示全部活动</button>
+  </div>
 </div>
 
 <!-- 曲目单弹层：勾选顺序即练习顺序（整体替换，见 PUT /api/events/{id}/pieces） -->
@@ -149,10 +159,80 @@
   </div>
 </div>
 
+<!-- 一句话速填示例与精准识别规则浮窗（不占用页面空间） -->
+<div class="modal fade" id="nlp-examples-modal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-body">
+        <p id="nlp-modal-title" class="big my-2">一句话速填示例</p>
+        <p class="chip mb-1">点击下方任意示例可直接填入并自动解析：</p>
+        <div id="nlp-modal-ex" class="adm-ev-nlp-ex"></div>
+        <div id="nlp-modal-rules" class="adm-ev-nlp-rules"></div>
+      </div>
+      <div class="modal-footer py-1">
+        <button class="go go-ghost go-sm" data-bs-dismiss="modal">知道了</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 时间冲突提醒弹层：同日期且开始/结束时间任一项一致时列出冲突活动，由布置方二次确认 -->
+<div class="modal fade" id="conflict-modal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-body">
+        <p id="cf-ev-title" class="big my-2">发现时间冲突</p>
+        <p id="cf-ev-desc" class="chip mb-1">以下日期的开始时间或结束时间与已有活动一致，请确认是否仍要继续布置：</p>
+        <div id="cf-ev-list" class="adm-ev-conflict-list"></div>
+      </div>
+      <div class="modal-footer py-1">
+        <button class="go go-ghost go-sm" data-bs-dismiss="modal" id="cf-ev-cancel">返回修改</button>
+        <button class="go go-sm" id="cf-ev-continue" data-band-ripple>仍要继续布置</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
 let sections = [];
 let me = null;
+let lastCreatedId = null;
+let singleDots = null;
+let allEvents = [];
+let filterKind = '';
+let hideCanceled = false;
+let archiveExpanded = false;
 const dayNames = ['一', '二', '三', '四', '五', '六', '日'];
+const LAST_HABIT_KEY = 'band_adm_ev_last_v1';
+const CN_WD_MAP = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '日': 7, '天': 7 };
+
+function formatLocalDate(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function todayLocalStr() {
+  return formatLocalDate(new Date());
+}
+
+function addDays(baseDate, days) {
+  const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
+  d.setDate(d.getDate() + days);
+  return d;
+}
+
+function pad2(n) { return String(n).padStart(2, '0'); }
+
+function toHHMM(totalMin) {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(totalMin)));
+  return `${pad2(Math.floor(clamped / 60))}:${pad2(clamped % 60)}`;
+}
+
+function hhmm(t) {
+  return String(t || '').slice(0, 5);
+}
 
 /** 2026-10-18：日期块右下角那个「周X」，只用于扫读；用本地零点解析，避免时区把日期挪一天。 */
 function weekdayLabel(dateStr) {
@@ -160,10 +240,150 @@ function weekdayLabel(dateStr) {
   return '周' + dayNames[(d.getDay() + 6) % 7];
 }
 
+function normalizeNlpText(raw) {
+  return String(raw || '')
+    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/：/g, ':')
+    .replace(/[～~—–]/g, '-')
+    .trim();
+}
+
+function applyPeriodHour(h, period) {
+  if (!period) return h;
+  if (/^(下午|午后|晚|晚上|傍晚)$/.test(period)) return h >= 1 && h <= 11 ? h + 12 : h;
+  if (period === '中午') return h >= 1 && h <= 10 ? h + 12 : h;
+  return h;
+}
+
+function parseClockToken(str, inheritedPeriod) {
+  const m = str.match(/^(早|早上|上午|中午|下午|午后|晚上|晚|傍晚)?\s*(\d{1,2})(?::(\d{1,2})|点(?:(\d{1,2})分?|(半))?)?$/);
+  if (!m) return null;
+  const period = m[1] || inheritedPeriod || '';
+  let h = Number(m[2]);
+  let min = m[3] != null ? Number(m[3]) : (m[4] != null ? Number(m[4]) : (m[5] ? 30 : 0));
+  if (Number.isNaN(h) || Number.isNaN(min) || h > 23 || min > 59) return null;
+  h = applyPeriodHour(h, period);
+  if (h > 23) return null;
+  return { minutes: h * 60 + min, period };
+}
+
+/** 从中文/数字口语中提取开始与结束时间（支持 19:00-21:00 / 晚7点到9点 / 14:30 2小时 / 仅开始时间默认+2h）。 */
+function parseTimeRange(text) {
+  const s = normalizeNlpText(text);
+  const clk = '(?:(?:早|早上|上午|中午|下午|午后|晚上|晚|傍晚)\\s*)?\\d{1,2}(?::\\d{1,2}|点(?:\\d{1,2}分?|半)?)';
+  const rangeRe = new RegExp(`(${clk})\\s*(?:-|到|至)\\s*(${clk})`);
+  const rm = s.match(rangeRe);
+  if (rm) {
+    const start = parseClockToken(rm[1], '');
+    const end = parseClockToken(rm[2], start ? start.period : '');
+    if (start && end) {
+      let endMin = end.minutes;
+      if (endMin <= start.minutes && endMin < 12 * 60 && start.minutes >= 12 * 60) {
+        endMin += 12 * 60;
+      }
+      if (endMin > start.minutes) {
+        return { startTime: toHHMM(start.minutes), endTime: toHHMM(endMin), defaultDur: false };
+      }
+    }
+  }
+
+  const singleClkRe = new RegExp('(?:(?:早|早上|上午|中午|下午|午后|晚上|晚|傍晚)\\s*\\d{1,2}(?::\\d{1,2}|点(?:\\d{1,2}分?|半)?)?|\\d{1,2}:\\d{2}|\\d{1,2}点(?:\\d{1,2}分?|半)?)');
+  const sm = s.match(singleClkRe);
+  if (!sm) return null;
+  const start = parseClockToken(sm[0].trim(), '');
+  if (!start) return null;
+
+  let durMin = null;
+  const dmH = s.match(/(半|两|\d+(?:\.\d+)?)\s*(?:个)?(?:小时|钟头|h|H)(?![a-zA-Z])/);
+  const dmM = s.match(/(\d+)\s*(?:分钟|分|min)(?![a-zA-Z])/);
+  if (dmH) {
+    const rawH = dmH[1] === '半' ? 0.5 : (dmH[1] === '两' ? 2 : Number(dmH[1]));
+    if (rawH > 0 && rawH <= 12) durMin = Math.round(rawH * 60);
+  } else if (dmM) {
+    const rawM = Number(dmM[1]);
+    if (rawM >= 15 && rawM <= 720) durMin = rawM;
+  }
+  const finalDur = durMin || 120;
+  return {
+    startTime: toHHMM(start.minutes),
+    endTime: toHHMM(start.minutes + finalDur),
+    defaultDur: !durMin,
+  };
+}
+
+/** 解析单场日期（今天/明天/后天/本周X/下周X/周X/12月20日/12-20）。 */
+function parseSingleDate(text, now = new Date()) {
+  const s = normalizeNlpText(text);
+  const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (/今天|今晚|今日/.test(s)) return formatLocalDate(base);
+  if (/明天|明晚|明日/.test(s)) return formatLocalDate(addDays(base, 1));
+  if (/后天|后晚/.test(s)) return formatLocalDate(addDays(base, 2));
+  if (/大后天/.test(s)) return formatLocalDate(addDays(base, 3));
+
+  const ymd = s.match(/(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})[日号]?/);
+  if (ymd) {
+    const d = new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3]));
+    if (!Number.isNaN(d.getTime())) return formatLocalDate(d);
+  }
+  const md = s.match(/(?<!\d)(\d{1,2})月(\d{1,2})[日号]?/) || s.match(/(?<!\d)(\d{1,2})-(\d{1,2})(?!\d)/);
+  if (md) {
+    const m = Number(md[1]), day = Number(md[2]);
+    if (m >= 1 && m <= 12 && day >= 1 && day <= 31) {
+      let y = base.getFullYear();
+      let cand = new Date(y, m - 1, day);
+      if ((base - cand) > 30 * 86400000) cand = new Date(y + 1, m - 1, day);
+      return formatLocalDate(cand);
+    }
+  }
+
+  const wd = s.match(/(本|这|下)?(?:周|星期)([一二三四五六日天])/);
+  if (wd) {
+    const prefix = wd[1] || '';
+    const targetIso = CN_WD_MAP[wd[2]];
+    const todayIso = (base.getDay() + 6) % 7 + 1;
+    let delta = targetIso - todayIso;
+    if (prefix === '下') {
+      delta += 7;
+    } else if (!prefix && delta < 0) {
+      delta += 7;
+    }
+    return formatLocalDate(addDays(base, delta));
+  }
+  return null;
+}
+
+function parseSingleTimeText(raw, now = new Date()) {
+  const date = parseSingleDate(raw, now);
+  const tr = parseTimeRange(raw);
+  return { date, ...(tr || {}) };
+}
+
+function loadLastHabit() {
+  try { return JSON.parse(localStorage.getItem(LAST_HABIT_KEY) || '{}') || {}; }
+  catch (_) { return {}; }
+}
+
+function saveLastHabit(data) {
+  const all = loadLastHabit();
+  all.single = data;
+  try { localStorage.setItem(LAST_HABIT_KEY, JSON.stringify(all)); } catch (_) {}
+  refreshReuseButton();
+}
+
+function refreshReuseButton() {
+  const h = loadLastHabit().single;
+  const ks = document.getElementById('k-reuse-last');
+  if (h && h.startTime && h.endTime) {
+    ks.textContent = `沿用上次（${h.startTime}–${h.endTime}）`;
+    ks.hidden = false;
+  } else {
+    ks.hidden = true;
+  }
+}
+
 /**
  * 「这场活动我能不能改」——与后端 `EventService.checkEditPermission` 同一套口径：
  * 声部课＝管理员/团长/本声部声部长；其余＝管理员/团长/指挥。
- * ⚠️ 这里只是**别显示点了必然 403 的按钮**，真闸门在服务端。
  */
 function canEditEvent(event) {
   if (event.kind === 'SECTION_CLASS') {
@@ -173,8 +393,164 @@ function canEditEvent(event) {
   return ['ADMIN', 'LEADER', 'CONDUCTOR'].includes(me.role);
 }
 
-function syncSectionSelect(kind, select) {
-  select.disabled = kind !== 'SECTION_CLASS';
+/** 声部字段渐进式披露：仅选择「声部课」时展开，避免一直摆着灰掉的禁用框。 */
+function syncSectionField(kind, selectEl, wrapEl, rowEl) {
+  const isSection = kind === 'SECTION_CLASS';
+  selectEl.disabled = !isSection;
+  wrapEl.hidden = !isSection;
+  rowEl.classList.toggle('no-sec', !isSection);
+  if (!isSection) selectEl.value = '';
+}
+
+function setManualOpen(open) {
+  const wrap = document.getElementById('k-manual-wrap');
+  const btn = document.getElementById('k-manual-toggle');
+  wrap.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+  refreshTimeSummary();
+}
+
+function refreshTimeSummary(note) {
+  const bar = document.getElementById('k-timebar');
+  const textEl = document.getElementById('k-time-summary');
+  const toggle = document.getElementById('k-manual-toggle');
+  const isOpen = !document.getElementById('k-manual-wrap').hidden;
+  const d = document.getElementById('k-date').value;
+  const s = document.getElementById('k-start').value;
+  const e = document.getElementById('k-end').value;
+  const complete = !!(d && s && e);
+  bar.classList.toggle('filled', complete);
+  if (complete) {
+    textEl.textContent = `✓ ${d}（${weekdayLabel(d)}）${hhmm(s)}–${hhmm(e)}${note || ''}`;
+  } else if (d || s || e) {
+    const parts = [];
+    if (d) parts.push(`${d}（${weekdayLabel(d)}）`);
+    if (s || e) parts.push(`${hhmm(s) || '?'}–${hhmm(e) || '?'}`);
+    textEl.textContent = `已填 ${parts.join(' ')}，请补全其余项`;
+  } else {
+    textEl.textContent = note || '尚未设定时间，可上方速填或点右侧手动选择';
+  }
+  toggle.textContent = isOpen ? '收起 ▴' : (complete ? '微调 ▾' : '手动选择 ▾');
+}
+
+/** 拉取指定日期现有未取消活动，按「同日期 且（开始时间一致 或 结束时间一致）」筛选冲突。 */
+async function findTimeConflicts(targetDate, startTime, endTime) {
+  const s = hhmm(startTime);
+  const e = hhmm(endTime);
+  const all = [];
+  let page = 1;
+  while (true) {
+    const res = await BAND.must(`/api/events?from=${encodeURIComponent(targetDate)}&to=${encodeURIComponent(targetDate)}&page=${page}&size=100`);
+    all.push(...(res.list || []));
+    if (!res.list || res.list.length < 100 || all.length >= (res.total || 0)) break;
+    page++;
+  }
+  return all.filter((ev) => {
+    if (ev.status === 'CANCELED') return false;
+    if (ev.date !== targetDate) return false;
+    return hhmm(ev.startTime) === s || hhmm(ev.endTime) === e;
+  });
+}
+
+function confirmConflicts(conflicts, startTime, endTime) {
+  return new Promise((resolve) => {
+    const el = document.getElementById('conflict-modal');
+    const titleEl = document.getElementById('cf-ev-title');
+    const listEl = document.getElementById('cf-ev-list');
+    const s = hhmm(startTime);
+    const e = hhmm(endTime);
+    titleEl.textContent = `该时间点已有 ${conflicts.length} 场冲突活动，是否继续布置？`;
+    listEl.innerHTML = '';
+    for (const ev of conflicts) {
+      const evS = hhmm(ev.startTime);
+      const evE = hhmm(ev.endTime);
+      const reasons = [];
+      if (evS === s) reasons.push(`开始时间同为 ${s}`);
+      if (evE === e) reasons.push(`结束时间同为 ${e}`);
+      const item = document.createElement('div');
+      item.className = 'adm-ev-conflict-item';
+      const t = document.createElement('p');
+      t.className = 'cf-t';
+      t.textContent = `${ev.date}（${weekdayLabel(ev.date)}）· ${ev.title}`;
+      const m = document.createElement('p');
+      m.className = 'cf-m';
+      m.textContent = [
+        `${evS}-${evE}`,
+        BAND.kindLabel(ev.kind),
+        ev.sectionName,
+        ev.location,
+        `冲突：${reasons.join('、')}`,
+      ].filter(Boolean).join(' · ');
+      item.append(t, m);
+      listEl.appendChild(item);
+    }
+
+    const modal = bootstrap.Modal.getOrCreateInstance(el);
+    let decided = false;
+    el.addEventListener('hidden.bs.modal', () => {
+      if (!decided) resolve(false);
+    }, { once: true });
+    document.getElementById('cf-ev-continue').onclick = () => {
+      decided = true;
+      modal.hide();
+      resolve(true);
+    };
+    modal.show();
+  });
+}
+
+function showCreatedFeedback(text, firstEventId) {
+  lastCreatedId = firstEventId || null;
+  const bar = document.getElementById('ev-feedback');
+  document.getElementById('ev-feedback-text').textContent = text;
+  document.getElementById('ev-feedback-jump').hidden = !lastCreatedId;
+  bar.hidden = false;
+}
+
+const NLP_EXAMPLES = [
+  '本周日下午2点到5点',
+  '本周日晚上7点到8点半',
+  '本周六下午2点到3点',
+  '本周日上午11：10到12:10',
+];
+const NLP_RULES = [
+  '<b>日期：</b>支持「今天 / 明天 / 后天」「本周X / 下周X / 周X」「12月20日 / 12-20」',
+  '<b>时段：</b>支持「19:00-21:00」「晚7点到9点」「下午2点半」，早/中/下午/晚自动转 24 小时制',
+  '<b>时长：</b>写「2小时 / 1.5小时 / 90分钟」自动算结束时间；只写开始时间默认按 2 小时推算',
+];
+
+function applyNlpInput() {
+  const val = document.getElementById('k-nlp').value.trim();
+  if (!val) { refreshTimeSummary(); return; }
+  const res = parseSingleTimeText(val);
+  if (res.date) document.getElementById('k-date').value = res.date;
+  if (res.startTime) document.getElementById('k-start').value = res.startTime;
+  if (res.endTime) document.getElementById('k-end').value = res.endTime;
+  if (res.date || res.startTime) {
+    refreshTimeSummary(res.defaultDur ? '（默认2小时）' : '');
+  } else {
+    refreshTimeSummary('未识别到日期或时间，点右侧「示例」查看写法');
+  }
+}
+
+function openNlpExamplesModal() {
+  const modalEl = document.getElementById('nlp-examples-modal');
+  document.getElementById('nlp-modal-title').textContent = '一句话速填示例';
+  const exHost = document.getElementById('nlp-modal-ex');
+  exHost.innerHTML = '';
+  for (const ex of NLP_EXAMPLES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = ex;
+    btn.addEventListener('click', () => {
+      document.getElementById('k-nlp').value = ex;
+      applyNlpInput();
+      bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+    });
+    exHost.appendChild(btn);
+  }
+  document.getElementById('nlp-modal-rules').innerHTML = NLP_RULES.map((r) => `<div>${r}</div>`).join('');
+  bootstrap.Modal.getOrCreateInstance(modalEl).show();
 }
 
 async function load() {
@@ -183,96 +559,253 @@ async function load() {
   sections = await BAND.must('/api/sections');
   const sectionOptions = sections.map((s) => ({ value: s.id, label: s.name }));
   BAND.fillSelect(document.getElementById('k-section'), sectionOptions, '无声部');
-  BAND.fillSelect(document.getElementById('b-section'), sectionOptions, '无声部');
-  document.getElementById('k-kind').addEventListener('change',
-    (e) => syncSectionSelect(e.target.value, document.getElementById('k-section')));
-  document.getElementById('b-kind').addEventListener('change',
-    (e) => syncSectionSelect(e.target.value, document.getElementById('b-section')));
-  // 药丸多选：`#b-weekdays input:checked` 仍是取值入口（value 1–7，周日＝7）
-  document.getElementById('b-weekdays').innerHTML = dayNames
-    .map((n, i) => `<label class="wd band-choice"><input type="checkbox" value="${i + 1}"><span>周${n}</span></label>`)
-    .join('');
+
+  const kKind = document.getElementById('k-kind');
+  kKind.addEventListener('change', () => syncSectionField(
+    kKind.value, document.getElementById('k-section'),
+    document.getElementById('k-sec-wrap'), document.getElementById('k-basic-row')));
+
+  document.getElementById('k-nlp').addEventListener('input', applyNlpInput);
+  document.getElementById('k-nlp-toggle').addEventListener('click', openNlpExamplesModal);
+  document.getElementById('k-manual-toggle').addEventListener('click', () => {
+    setManualOpen(document.getElementById('k-manual-wrap').hidden);
+  });
+  ['k-date', 'k-start', 'k-end'].forEach((id) => {
+    document.getElementById(id).addEventListener('change', () => refreshTimeSummary());
+  });
+
+  document.getElementById('k-reuse-last').addEventListener('click', () => {
+    const h = loadLastHabit().single;
+    if (!h) return;
+    document.getElementById('k-start').value = h.startTime || '';
+    document.getElementById('k-end').value = h.endTime || '';
+    if (h.location && !document.getElementById('k-location').value) {
+      document.getElementById('k-location').value = h.location;
+    }
+    refreshTimeSummary();
+    if (!document.getElementById('k-date').value) setManualOpen(true);
+    BAND.toast(`已沿用上次时段 ${h.startTime}–${h.endTime}`, 'success');
+  });
+
+  document.getElementById('ev-feedback-jump').addEventListener('click', () => {
+    if (!lastCreatedId) return;
+    let row = document.querySelector(`#rows tr[data-event-id="${lastCreatedId}"]`);
+    if (!row && !archiveExpanded) {
+      archiveExpanded = true;
+      renderRows([lastCreatedId]);
+      row = document.querySelector(`#rows tr[data-event-id="${lastCreatedId}"]`);
+    }
+    if (row) {
+      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      row.classList.remove('adm-ev-new');
+      void row.offsetWidth;
+      row.classList.add('adm-ev-new');
+    }
+  });
+
+  // 列表筛选与重置
+  document.getElementById('ev-kind-pills').addEventListener('click', (e) => {
+    const btn = e.target.closest('.adm-ev-pill');
+    if (!btn) return;
+    filterKind = btn.dataset.kind || '';
+    document.querySelectorAll('#ev-kind-pills .adm-ev-pill').forEach((b) => {
+      b.classList.toggle('on', b === btn);
+    });
+    renderRows();
+  });
+  document.getElementById('ev-hide-canceled').addEventListener('change', (e) => {
+    hideCanceled = e.target.checked;
+    renderRows();
+  });
+  document.getElementById('ev-reset-filter').addEventListener('click', () => {
+    filterKind = '';
+    hideCanceled = false;
+    document.getElementById('ev-hide-canceled').checked = false;
+    document.querySelectorAll('#ev-kind-pills .adm-ev-pill').forEach((b) => {
+      b.classList.toggle('on', (b.dataset.kind || '') === '');
+    });
+    renderRows();
+  });
+
+  // 提交按钮接入 BAND.dots（自带 250ms 防闪烁加载延迟 + 连续成勾反馈）
+  singleDots = BAND.dots(document.getElementById('single-submit'), { busy: '布置中', success: '已布置', error: '布置失败' });
+  refreshReuseButton();
+  refreshTimeSummary();
+
   await loadRows();
 }
 
-async function loadRows() {
+async function loadRows(highlightIds = []) {
   const d = await BAND.must('/api/events?size=100');
-  const tbody = document.getElementById('rows');
-  tbody.innerHTML = '';
-  for (const e of d.list) {
-    const canceled = e.status === 'CANCELED';
-    const tr = document.createElement('tr');
-    if (canceled) tr.classList.add('off');
-    tr.innerHTML = '<td class="adm-ev-date"></td><td class="adm-ev-main"></td>'
-      + '<td class="adm-ev-tagcell"></td><td class="adm-ev-act act"></td>';
-    // 日期块：MM-DD 大字 + 周X 小字
-    const dateB = document.createElement('b');
-    dateB.textContent = e.date.slice(5);
-    const dateS = document.createElement('small');
-    dateS.textContent = weekdayLabel(e.date);
-    tr.children[0].append(dateB, dateS);
-    // 标题 + 时间/地点/声部；取消场次标题加删除线（保留原文，不吞字）
-    const title = document.createElement('p');
-    title.className = 'adm-ev-t';
-    if (canceled) {
-      const s = document.createElement('s');
-      s.textContent = e.title;
-      title.appendChild(s);
-    } else {
-      title.textContent = e.title;
-    }
-    const meta = document.createElement('p');
-    meta.className = 'adm-ev-m';
-    meta.textContent = [
-      `${e.startTime.slice(0, 5)}-${e.endTime.slice(0, 5)}`,
-      e.location,
-      e.sectionName,
-    ].filter(Boolean).join(' · ');
-    tr.children[1].append(title, meta);
-    // 类型标签（中性色）；取消场次再加一枚朱砂「已取消」——红只落在这枚标签上
-    const kindTag = document.createElement('span');
-    kindTag.className = 'adm-ev-tag';
-    kindTag.textContent = BAND.kindLabel(e.kind);
-    tr.children[2].appendChild(kindTag);
-    if (canceled) {
-      const offTag = document.createElement('span');
-      offTag.className = 'adm-ev-tag off';
-      offTag.textContent = '已取消';
-      tr.children[2].appendChild(offTag);
-    }
-    // 取消行**不给任何操作按钮**（曲目单与取消都没意义了）
-    if (!canceled && canEditEvent(e)) {
-      const piecesBtn = document.createElement('button');
-      piecesBtn.className = 'go go-ghost go-sm';
-    piecesBtn.dataset.bandRipple = '';
-      piecesBtn.textContent = '曲目单';
-      piecesBtn.addEventListener('click', () => openPiecesModal(e));
-      tr.children[3].appendChild(piecesBtn);
+  allEvents = d.list || [];
+  renderRows(highlightIds);
+}
 
-      const cancelBtn = document.createElement('button');
-      cancelBtn.className = 'go go-ghost go-sm';
-    cancelBtn.dataset.bandRipple = '';
-      cancelBtn.textContent = '取消';
-      cancelBtn.addEventListener('click', async () => {
-        if (!await BAND.confirm({ title: `取消「${e.title}」${e.date}？`, body: '签到将关闭，统计整场排除。' })) return;
-        await BAND.must(`/api/events/${e.id}/cancel`, { method: 'POST' });
-        BAND.toast('已取消', 'success');
-        loadRows();
-      });
-      tr.children[3].appendChild(cancelBtn);
-    }
-    tbody.appendChild(tr);
+function buildEventRow(e, today, highlightSet, isUpcoming) {
+  const canceled = e.status === 'CANCELED';
+  const isToday = !canceled && e.date === today;
+  const tr = document.createElement('tr');
+  tr.dataset.eventId = String(e.id);
+  if (canceled) tr.classList.add('off');
+  if (isUpcoming) tr.classList.add('is-upcoming');
+  if (highlightSet.has(e.id)) tr.classList.add('adm-ev-new');
+  tr.innerHTML = '<td class="adm-ev-date"></td><td class="adm-ev-main"></td>'
+    + '<td class="adm-ev-tagcell"></td><td class="adm-ev-act act"></td>';
+
+  const dateB = document.createElement('b');
+  dateB.textContent = e.date.slice(5);
+  const dateS = document.createElement('small');
+  dateS.textContent = weekdayLabel(e.date);
+  tr.children[0].append(dateB, dateS);
+
+  const title = document.createElement('p');
+  title.className = 'adm-ev-t';
+  const link = document.createElement('a');
+  link.className = 'adm-ev-link';
+  link.href = `/event-detail.html?id=${e.id}`;
+  if (canceled) {
+    const s = document.createElement('s');
+    s.textContent = e.title;
+    link.appendChild(s);
+  } else {
+    link.textContent = e.title;
   }
-  const canceledCount = d.list.filter((e) => e.status === 'CANCELED').length;
+  title.appendChild(link);
+  if (isToday) {
+    const td = document.createElement('span');
+    td.className = 'adm-ev-today';
+    td.textContent = '今天';
+    title.appendChild(td);
+  }
+
+  const meta = document.createElement('p');
+  meta.className = 'adm-ev-m';
+  meta.textContent = [
+    `${e.startTime.slice(0, 5)}–${e.endTime.slice(0, 5)}`,
+    e.location,
+    e.sectionName,
+  ].filter(Boolean).join(' · ');
+  tr.children[1].append(title, meta);
+
+  const kindTag = document.createElement('span');
+  kindTag.className = 'adm-ev-tag';
+  kindTag.textContent = BAND.kindLabel(e.kind);
+  tr.children[2].appendChild(kindTag);
+  if (canceled) {
+    const offTag = document.createElement('span');
+    offTag.className = 'adm-ev-tag off';
+    offTag.textContent = '已取消';
+    tr.children[2].appendChild(offTag);
+  }
+
+  if (!canceled && canEditEvent(e)) {
+    tr.classList.add('has-act');
+    const piecesBtn = document.createElement('button');
+    piecesBtn.className = 'go go-ghost go-sm';
+    piecesBtn.dataset.bandRipple = '';
+    piecesBtn.textContent = '曲目单';
+    piecesBtn.addEventListener('click', () => openPiecesModal(e));
+    tr.children[3].appendChild(piecesBtn);
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.className = 'go go-ghost go-sm';
+    cancelBtn.dataset.bandRipple = '';
+    cancelBtn.textContent = '取消';
+    cancelBtn.addEventListener('click', async () => {
+      if (!await BAND.confirm({ title: `取消「${e.title}」${e.date}？`, body: '签到将关闭，统计整场排除。' })) return;
+      await BAND.must(`/api/events/${e.id}/cancel`, { method: 'POST' });
+      BAND.toast('已取消', 'success');
+      loadRows();
+    });
+    tr.children[3].appendChild(cancelBtn);
+  }
+  return tr;
+}
+
+function buildGroupHeader(labelText, toggleText, onToggle) {
+  const tr = document.createElement('tr');
+  tr.className = 'adm-ev-groupbar';
+  const td = document.createElement('td');
+  td.colSpan = 4;
+  td.style.display = 'flex';
+  td.style.alignItems = 'center';
+  td.style.justifyContent = 'space-between';
+  td.style.width = '100%';
+  const lbl = document.createElement('span');
+  lbl.className = 'adm-ev-groupbar-label';
+  lbl.textContent = labelText;
+  td.appendChild(lbl);
+  if (toggleText && onToggle) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'adm-ev-groupbar-btn';
+    btn.textContent = toggleText;
+    btn.addEventListener('click', onToggle);
+    td.appendChild(btn);
+  }
+  tr.appendChild(td);
+  return tr;
+}
+
+function renderRows(highlightIds = []) {
+  const highlightSet = new Set(highlightIds);
+  const today = todayLocalStr();
+  const filtered = allEvents.filter((e) => {
+    if (filterKind && e.kind !== filterKind) return false;
+    if (hideCanceled && e.status === 'CANCELED') return false;
+    return true;
+  });
+
+  const upcoming = filtered
+    .filter((e) => e.status !== 'CANCELED' && e.date >= today)
+    .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
+  const archive = filtered
+    .filter((e) => e.status === 'CANCELED' || e.date < today)
+    .sort((a, b) => (b.date + b.startTime).localeCompare(a.date + a.startTime));
+
+  if (highlightIds.length && archive.some((e) => highlightSet.has(e.id))) {
+    archiveExpanded = true;
+  }
+
+  const tbody = document.getElementById('rows');
+  const emptyEl = document.getElementById('ev-empty');
+  tbody.innerHTML = '';
+
+  if (filtered.length === 0) {
+    emptyEl.hidden = false;
+  } else {
+    emptyEl.hidden = true;
+    if (upcoming.length > 0) {
+      tbody.appendChild(buildGroupHeader(`即将到来 · ${upcoming.length} 场`));
+      for (const e of upcoming) {
+        tbody.appendChild(buildEventRow(e, today, highlightSet, true));
+      }
+    }
+    if (archive.length > 0) {
+      const folded = !archiveExpanded;
+      tbody.appendChild(buildGroupHeader(
+        `更早与已取消 · ${archive.length} 场`,
+        folded ? `展开 ${archive.length} 场 ▾` : '收起 ▴',
+        () => { archiveExpanded = !archiveExpanded; renderRows(); }
+      ));
+      if (!folded) {
+        for (const e of archive) {
+          tbody.appendChild(buildEventRow(e, today, highlightSet, false));
+        }
+      }
+    }
+  }
+
+  const canceledCount = allEvents.filter((e) => e.status === 'CANCELED').length;
+  const shownText = filtered.length !== allEvents.length ? `显示 ${filtered.length} / ` : '';
   document.getElementById('ev-count').textContent =
-    `共 ${d.list.length} 场` + (canceledCount ? ` · 已取消 ${canceledCount} 场` : '') + ' · 取消后整场排除统计';
+    `${shownText}共 ${allEvents.length} 场` + (canceledCount ? ` · 已取消 ${canceledCount} 场` : '') + ' · 取消后整场排除统计';
   BAND.alive(document.getElementById('admin-events-table'));   // 「列表逐行入场」（docs/14 §14.6.4 ③）
 }
 
 let piecesTarget = null;
-let pmOrder = [];   // 勾选顺序＝练习顺序；取消勾选会把它从序列里摘掉，后面的序号跟着前移
+let pmOrder = [];
 
-/** 曲目单：勾选顺序即练习顺序（列表按勾选先后重排，提交时就是这个数组）。 */
 async function openPiecesModal(event) {
   piecesTarget = event.id;
   document.getElementById('pm-title').textContent = `${event.title} · ${event.date}`;
@@ -325,7 +858,6 @@ function refreshPmIndex() {
 document.getElementById('pm-save').addEventListener('click', async () => {
   const boxes = new Map(
     [...document.querySelectorAll('#pm-list input')].map((b) => [Number(b.value), b]));
-  // ⚠️ 按 `pmOrder`（勾选先后）提交，而不是 DOM 顺序：弹层文案承诺"勾选顺序就是练习顺序"
   const picked = pmOrder.filter((id) => {
     const b = boxes.get(id);
     return b && b.checked;
@@ -340,40 +872,57 @@ document.getElementById('pm-save').addEventListener('click', async () => {
 
 document.getElementById('single-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const form = e.currentTarget;
+  const dateVal = document.getElementById('k-date').value;
+  const startTime = document.getElementById('k-start').value;
+  const endTime = document.getElementById('k-end').value;
+  if (!dateVal || !startTime || !endTime) {
+    setManualOpen(true);
+    BAND.toast('请先填写活动日期与起止时间（可一句话速填或手动选择）');
+    return;
+  }
+  if (startTime >= endTime) {
+    BAND.toast('结束时间必须晚于开始时间');
+    return;
+  }
   const sectionValue = document.getElementById('k-section').value;
   const body = {
     kind: document.getElementById('k-kind').value,
     title: document.getElementById('k-title').value.trim(),
-    date: document.getElementById('k-date').value,
-    startTime: document.getElementById('k-start').value,
-    endTime: document.getElementById('k-end').value,
+    date: dateVal,
+    startTime,
+    endTime,
     location: document.getElementById('k-location').value.trim() || null,
     sectionId: sectionValue ? Number(sectionValue) : null,
   };
-  await BAND.must('/api/events', { method: 'POST', body });
-  BAND.toast('已创建', 'success');
-  loadRows();
-});
-
-document.getElementById('batch-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const weekdays = [...document.querySelectorAll('#b-weekdays input:checked')].map((i) => Number(i.value));
-  if (weekdays.length === 0) { BAND.toast('至少选一个星期几'); return; }
-  const sectionValue = document.getElementById('b-section').value;
-  const body = {
-    kind: document.getElementById('b-kind').value,
-    title: document.getElementById('b-title').value.trim(),
-    startDate: document.getElementById('b-from').value,
-    endDate: document.getElementById('b-to').value,
-    weekdays,
-    startTime: document.getElementById('b-start').value,
-    endTime: document.getElementById('b-end').value,
-    location: document.getElementById('b-location').value.trim() || null,
-    sectionId: sectionValue ? Number(sectionValue) : null,
-  };
-  const created = await BAND.must('/api/events/batch', { method: 'POST', body });
-  BAND.toast(`已生成 ${created.length} 场`, 'success');
-  loadRows();
+  if (singleDots && !singleDots.start()) return;
+  try {
+    const conflicts = await findTimeConflicts(body.date, body.startTime, body.endTime);
+    if (conflicts.length > 0) {
+      const ok = await confirmConflicts(conflicts, body.startTime, body.endTime);
+      if (!ok) {
+        if (singleDots) singleDots.cancel();
+        return;
+      }
+    }
+    const created = await BAND.must('/api/events', { method: 'POST', body });
+    if (singleDots) await singleDots.success();
+    saveLastHabit({ startTime: body.startTime, endTime: body.endTime, location: body.location || '' });
+    form.reset();
+    syncSectionField(
+      document.getElementById('k-kind').value,
+      document.getElementById('k-section'),
+      document.getElementById('k-sec-wrap'),
+      document.getElementById('k-basic-row')
+    );
+    setManualOpen(false);
+    BAND.toast('活动已布置', 'success');
+    showCreatedFeedback(`✓ 已布置「${created.title}」· ${created.date} ${hhmm(created.startTime)}-${hhmm(created.endTime)}`, created.id);
+    await loadRows([created.id]);
+    setTimeout(() => { if (singleDots && singleDots.phase() === 'success') singleDots.cancel(); }, 1400);
+  } catch (err) {
+    if (singleDots) singleDots.fail();
+  }
 });
 
 load();
