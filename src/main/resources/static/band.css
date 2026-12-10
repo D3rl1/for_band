@@ -1192,7 +1192,7 @@ html.wel-armed .wel { display: flex; }
 @media(max-width:760px) {
  .pn-header { gap:var(--sp3); }.pn-header h2 { font-size:var(--fs-lead); }.pn-header .go { font-size:var(--fs-meta);letter-spacing:0;padding:var(--sp2) 13px; }
  .pn-workspace.pn-editing { grid-template-columns:minmax(0,1fr);gap:var(--sp4); }.pn-preview { padding:var(--sp5); }.pn-lead { grid-template-columns:minmax(0,1fr) 84px;gap:var(--sp4);margin-top:var(--sp5); }.pn-portrait { height:98px; }.pn-avatar { width:72px;height:72px;font-size:38px; }.pn-identity h2 { font-size:38px; }.pn-tags { font-size:var(--fs-meta); }
- .pn-signature>p { font-size:22px; }.pn-journey-grid strong { font-size:28px; }.pn-journey-grid { gap:var(--sp4); }.pn-journey-grid>div+div { padding-left:var(--sp4); }.pn-basic dl { grid-template-columns:1fr;gap:var(--sp4); }.pn-editor { padding:var(--sp5); }
+ .pn-signature>p { font-size:22px; }.pn-journey-grid strong { font-size:28px; }.pn-journey-grid { gap:var(--sp4); }.pn-journey-grid>div+div { padding-left:var(--sp4); }.pn-basic dl { grid-template-columns:1fr 1fr;gap:var(--sp4); }.pn-editor { padding:var(--sp5); }
  .pn-editing .pn-preview { top:62px;z-index:3;padding:var(--sp4) var(--sp4);max-height:210px;box-shadow:0 6px 18px rgba(0,0,0,.08); }.pn-editing .pn-card-heading,.pn-editing .pn-journey,.pn-editing .pn-basic { display:none; }
  .pn-editing .pn-lead { grid-template-columns:minmax(0,1fr) 48px;margin:0;gap:var(--sp2); }.pn-editing .pn-portrait { height:54px; }.pn-editing .pn-avatar { width:42px;height:42px;font-size:28px; }.pn-editing .pn-identity h2 { font-size:27px;max-height:70px;overflow:auto; }.pn-editing .pn-tags { font-size:10px;margin-bottom:var(--sp1); }
  .pn-editing .pn-signature { margin:var(--sp2) 0 0; }.pn-editing .pn-signature h3 { display:none; }.pn-editing .pn-signature>p { font-size:var(--fs-lead);line-height:1.6;max-height:55px;overflow:auto; }
@@ -6108,3 +6108,105 @@ html[data-theme="dark"] { --st-songlv:#8FD3B2;--st-songlv-bg:#16302A;--st-jiangh
 }
 /* 状态已并进 tag：右侧那枚旧徽标不再使用（保留类名兜底，避免别的页面还在用） */
 .mb-st { display: none; }
+
+/* ============================================================================
+   名片排版微调（B-007，2026-12-10）
+   ① 基础资料：标签更小更淡、值用简介同款衬线体，层级拉开；
+   ② 手机端三格统计改成「标签在左、值在右」的紧凑行，不再一张一屏；
+   ③ 个人简介字号收小；
+   ④ 编辑态预览只留「头像 / 标签 / 姓名 / 头像框」，简介与资料区不显示。
+   ============================================================================ */
+
+/* ① 基础资料层级 */
+.pn-basic dt {
+  font-size: 12px;
+  letter-spacing: .02em;
+  color: var(--ink-2);
+}
+.pn-basic dd {
+  font: 400 17px/1.7 "BandFang", serif;
+  color: var(--ink);
+}
+.pn-basic dd.pn-empty {
+  color: var(--ink-2);
+}
+
+/* ③ 个人简介字号（25px → 22px） */
+.pn-signature > p {
+  font-size: 22px;
+}
+.pn-signature .pn-empty {
+  font-size: 18px;
+}
+
+/* ④ 编辑态预览精简：**只在移动端**只保留头部（桌面端保留完整预览） */
+@media (max-width: 640px) {
+  .pn-workspace.pn-editing .pn-signature,
+  .pn-workspace.pn-editing .pn-journey,
+  .pn-workspace.pn-editing .pn-basic,
+  .pn-workspace.pn-editing .pn-mini-details {
+    display: none;
+  }
+}
+
+/* ② 手机端：三格统计压成三行「标签 …… 值」 */
+@media (max-width: 640px) {
+  .pn-journey {
+    padding: 0;
+  }
+  .pn-journey-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .pn-journey-grid > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--sp3);
+    padding: 8px 0;
+    min-width: 0;
+  }
+  .pn-journey-grid > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding-left: 0;
+    padding-top: 8px;
+  }
+  .pn-stat-lab {
+    margin: 0;
+    flex: none;
+  }
+  .pn-journey-grid > div > strong {
+    font-size: 22px;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .pn-journey-grid > div > strong small {
+    font-size: 12px;
+  }
+  .pn-signature > p {
+    font-size: 20px;
+  }
+}
+
+/* 名片右上角的「已保存资料 / 草稿预览」用更浅一档的灰（B-007） */
+.pn-card-heading #preview-mode {
+  color: var(--ink-3);
+  opacity: .62;
+}
+/* 简介与「入团时间」上方横线之间收窄（B-007） */
+.pn-signature {
+  margin-bottom: 20px;
+}
+@media (max-width: 640px) {
+  .pn-signature {
+    margin-bottom: 14px;
+  }
+}
+
+/* 名片标签统一为 12px（只改字号，字体/字距/颜色一律不碰）（B-007） */
+.pn-signature > h3,
+.pn-journey-grid .pn-stat-lab,
+.pn-basic dt {
+  font-size: var(--fs-meta);   /* 12.5px，手机与桌面同一档 */
+}
