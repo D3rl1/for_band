@@ -31,16 +31,15 @@
   <div><p class="pn-kicker">个人资料</p><h2>我的名片</h2></div>
   <div id="edit-entry" hidden><button id="edit-btn" class="go go-ghost go-sm" type="button" data-band-ripple aria-controls="pf-edit" aria-expanded="false">编辑名片</button></div>
 </header>
-<p class="pn-admin-note" id="admin-note">姓名 / 声部 / 乐器 / 角色 / 学号由管理员维护，需要修改请联系管理员</p>
 <p class="pn-admin-note" id="honorary-note" hidden>荣誉团员为只读身份，头像与个人资料由管理员维护</p>
 <div class="pn-workspace" id="pn-workspace" hidden>
   <article class="pn-preview" id="pf-card" aria-label="我的名片预览">
-    <div class="pn-card-heading"><span>团员名片</span><span id="preview-mode">已保存资料</span></div>
+    <div class="pn-card-heading"><span>团员名片</span><span id="preview-mode">已保存</span></div>
     <div class="pn-lead"><div class="pn-identity"><h2 id="big-name"></h2><div id="big-tags" class="pn-tags"></div></div><div class="pn-portrait"><div id="big-av" class="pn-avatar"></div></div></div>
     <section class="pn-signature"><h3>个人简介</h3><p id="big-intro"></p></section>
     <div class="pn-mini-details"><span id="mini-birthday"></span><span id="mini-contact"></span></div>
-    <section class="pn-journey"><div class="pn-journey-grid"><div><span class="pn-stat-lab" id="joined-lab">入团日期</span><strong id="big-joined">—</strong></div><div><span class="pn-stat-lab">与乐团同行</span><strong><b id="stay-days">—</b><small> 天</small></strong></div><div><span class="pn-stat-lab">参演演出</span><strong><b id="concert-n">—</b><small> 场</small></strong></div></div></section>
-    <section class="pn-basic"><h3>基础资料</h3><dl><div><dt>生日</dt><dd id="big-birthday">星位待定</dd></div><div><dt>联系方式</dt><dd id="big-contact">留待相告</dd></div></dl></section>
+    <section class="pn-journey"><div class="pn-journey-grid"><div><span class="pn-stat-lab" id="joined-lab">入团时间</span><strong id="big-joined">—</strong></div><div><span class="pn-stat-lab">与乐团同行</span><strong><b id="stay-days">—</b><small> 天</small></strong></div><div><span class="pn-stat-lab">参演演出</span><strong><b id="concert-n">—</b><small> 场</small></strong></div></div></section>
+    <section class="pn-basic"><dl><div><dt>生日</dt><dd id="big-birthday">星位待定</dd></div><div><dt>联系方式</dt><dd id="big-contact">留待相告</dd></div></dl></section>
   </article>
   <section class="pn-editor" id="pf-edit" aria-label="编辑名片" hidden>
     <div class="pn-editor-heading"><h2>编辑名片</h2><span>更改实时预览，保存后生效</span></div>
@@ -63,14 +62,15 @@
             <div class="pn-field"><div class="pn-field-heading"><span>预置头像</span></div><div id="av-grid" class="av-groups"></div><div class="av-picked"><strong id="av-name">不用头像</strong><p id="av-desc" hidden></p></div></div>
           </div>
           <div id="pn-subpanel-frame" role="tabpanel" aria-labelledby="pn-subtab-frame" hidden>
-            <div class="pn-field"><div class="pn-field-heading"><span>预置头像框</span></div><div id="fr-grid" class="av-groups"></div><div class="av-picked"><strong id="fr-name">不用头像框</strong><p id="fr-desc" hidden></p></div></div>
+            <div class="pn-field"><div class="pn-field-heading"><span>预置头像框</span></div><div id="fr-grid" class="av-groups"></div><div class="av-picked av-picked-row"><div><strong id="fr-name">不用头像框</strong><p id="fr-desc" hidden></p></div><span id="fr-author" class="av-by" hidden></span></div></div>
           </div>
         </div>
         <div id="pn-panel-details" role="tabpanel" aria-labelledby="pn-tab-details" hidden>
           <div class="pn-field"><label for="f-contact">联系方式<span id="contact-help"><span id="contact-count">0</span> / 128</span></label><input id="f-contact" class="band-input" maxlength="128" aria-describedby="contact-help" placeholder="自由填写，如 微信 / QQ"></div>
           <div class="pn-field"><label for="f-birthday">生日<span id="bd-state"></span></label><input id="f-birthday" type="date" class="band-input" aria-describedby="bd-state bd-note"><div class="pn-birthday-actions"><button id="clear-bd" class="pf-link" type="button" data-band-ripple>清空生日</button><button id="undo-bd" class="pf-link" type="button" data-band-ripple hidden>撤销清空</button></div><p class="pn-help" id="bd-note">填了生日，全团会在那天看到你的生日通告；公开处只显示月-日。</p></div>
+      <p class="pn-help pn-admin-note" id="admin-note">姓名 / 声部 / 乐器 / 角色 / 学号由管理员维护，需要修改请联系管理员</p>
         </div>
-      </fieldset>
+</fieldset>
       <div class="pn-actions"><p class="pn-actions-note" id="adorn-note" hidden></p><div class="pn-actions-btns"><button id="edit-cancel" class="go go-ghost go-sm" type="button" data-band-ripple>取消</button><button id="save" class="go go-sm" type="submit" data-band-ripple>保存</button></div></div>
     </form>
     <p class="pn-status" id="save-status" role="status" aria-live="polite"></p>
@@ -105,7 +105,7 @@ function renderCard() {
   paintJourney(profile.joinedAt);
   el('mini-birthday').textContent='生日 '+(monthDay(v.birthday)||'星位待定');
   el('mini-contact').textContent=v.contact||'联系方式留待相告';
-  el('preview-mode').textContent=editing?'草稿预览':'已保存资料';
+  el('preview-mode').textContent=editing?'预览':'已保存';
 }
 function syncCounts() { el('intro-count').textContent=el('f-intro').value.length;el('contact-count').textContent=el('f-contact').value.length; }
 function syncAvatarName() {
@@ -122,6 +122,11 @@ function syncFrameName() {
   el('fr-name').textContent=item?item.name:'头像框不可用';
   const desc=item&&typeof item.description==='string'?item.description:'';
   el('fr-desc').textContent=desc;el('fr-desc').hidden=!desc.trim();
+  // 作者署名（2026-12-10）：没选中框就不显示；清单没写 author 时按「无名氏」。
+  const author=item?(typeof item.author==='string'&&item.author.trim()?item.author.trim():'无名氏'):'';
+  const byEl=el('fr-author');
+  byEl.textContent=author?'by '+author:'';
+  byEl.hidden=!author;
 }
 function fillForm() {
   picked=profile.avatar||null;pickedFrame=profile.avatarFrame||null;el('f-intro').value=profile.intro||'';el('f-contact').value=profile.contact||'';el('f-birthday').value=profile.birthday||'';

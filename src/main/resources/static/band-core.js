@@ -652,7 +652,7 @@ const BAND = {
     if (!joinedAt) {
       joinedEl.textContent = '—';
       if (daysEl) { daysEl.textContent = '—'; }
-      if (labEl) { labEl.textContent = '入团日期'; }
+      if (labEl) { labEl.textContent = '入团时间'; }
       return;
     }
     const s = String(joinedAt);
@@ -661,7 +661,7 @@ const BAND = {
     const d = Number(s.slice(8, 10));
     const yearOnly = !m || !d || (m === 1 && d === 1);
     if (labEl) {
-      labEl.textContent = yearOnly ? '入团年份' : '入团日期';
+      labEl.textContent = yearOnly ? '入团年份' : '入团时间';
     }
     joinedEl.innerHTML = yearOnly ? `${y}<small> 年</small>` : `${y}<small> 年</small> ${m}<small> 月</small>`;
     if (daysEl) {

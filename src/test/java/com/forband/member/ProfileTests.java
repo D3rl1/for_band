@@ -118,9 +118,19 @@ class ProfileTests extends IntegrationTestBase {
             assertTrue(ids.add(id), "框 id 不能撞车：" + id);
             // 素材契约按渲染器与框类型分：
             // 叶片类（autumn-wrap）= 树 + 静帧 + 五片叶；雪花类 = 静帧 + 清单 file 指向的预览图；纯 Canvas（star-butterfly）= 静帧。
+            boolean sprite = "sprite".equals(item.path("render").asText());
             boolean snow = "snow".equals(item.path("render").asText());
             String[] files;
-            if (snow) {
+            if (sprite) {
+                // 帧序列框（困哉）：预览图 + frame-1..N 全都要在（N 取清单的 sprite.count）
+                int count = Math.max(2, item.path("sprite").path("count").asInt(6));
+                String[] list = new String[count + 1];
+                list[0] = preview;
+                for (int n = 1; n <= count; n++) {
+                    list[n] = "frame-" + n + ".webp";
+                }
+                files = list;
+            } else if (snow) {
                 files = new String[]{"still.webp", preview};
             } else if ("autumn-wrap".equals(id)) {
                 files = new String[]{"tree.webp", "still.webp",
