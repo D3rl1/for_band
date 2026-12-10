@@ -160,6 +160,8 @@ Object.assign(BAND, {
             if (typeof item.render === 'string') out.render = item.render;
             // 雪花类框的自有参数；服务端目录不读这个字段，只在清单里传给前端。
             if (item.snow && typeof item.snow === 'object') out.snow = item.snow;
+            // 作者署名（2026-12-10）：装扮格右下角显示 by XXX；缺省按「无名氏」。
+            if (typeof item.author === 'string' && item.author.trim()) out.author = item.author.trim();
             return out;
           });
         this.adoptFrames(list);
@@ -205,6 +207,15 @@ Object.assign(BAND, {
     const frame = frameId && this.frameIndex ? this.frameIndex.get(frameId) : undefined;
 
     // 框是独立装饰层：先拆旧的（含 RAF / observer），再重建头像内容。
+    // 2026-12-10 用户要求「雪花连续循环、不要断」：
+    // 同一颗头像只要 头像 / 框 / 姓名 没变就**不重建**——否则每次 renderCard()、列表重绘、
+    // 甚至打字触发的一次重画，都会 destroy 掉 canvas、雪花从 0 秒重新淡入，看起来像"断了一下"。
+    const sig = JSON.stringify([avatar, frameId, member && member.name]);
+    if (el.__bandAvatarSig === sig && el.querySelector('.band-avatar-inner') && (!frameId || el.querySelector('canvas.band-avatar-frame'))) {
+      return;
+    }
+    el.__bandAvatarSig = sig;
+
     this.destroyAvatarFrame(el);
     el.textContent = '';
     el.classList.add('band-avatar-host');
@@ -300,9 +311,50 @@ Object.assign(BAND, {
     if (item && item.id === 'star-butterfly') {
       return this.mountStarButterflyFrame(host, item);
     }
-    const kind = item && item.render === 'snow' ? 'snow' : 'leaves';
-    return kind === 'snow' ? this.mountSnowFrame(host, item) : this.mountLeafFrame(host, item);
+    const kind = item && typeof item.render === 'string' ? item.render : 'leaves';
+    if (kind === 'sprite') return this.mountSpriteFrame(host, item);
+    if (kind === 'snow') return this.mountSnowFrame(host, item);
+    if (kind === 'snow') return this.mountSnowFrame(host, item);
+    return this.mountLeafFrame(host, item);
   },
+
+  /**
+   * 图片类框（静态）：清单 `render: "image"` 直接贴 `still.webp` 整张挂件，
+   * **不建 canvas、不跑 RAF**——"静态"就是零开销；文字/图形都烘焙在图里（docs/14 §14.6.4）。
+   */
+
+
+  /**
+   * 帧序列框（`render: "sprite"`）：按 `sprite.fps` 轮播 `assets/frame-1..N.webp`，
+   * **低帧率**是刻意的——用户要的就是"一帧一帧、略感卡卡"的手绘动效。
+   * `prefers-reduced-motion` 下只显示第 1 帧、不起定时器。
+   */
+  mountSpriteFrame(host, item) {
+    if (this.paintedFrames.has(host)) return this.paintedFrames.get(host);
+    const img = document.createElement('img');
+    img.className = 'band-avatar-frame band-avatar-frame--wide';
+    img.setAttribute('aria-hidden', 'true');
+    img.alt = '';
+    const conf = item.sprite || {};
+    const count = Math.max(2, Number(conf.count) || 6);
+    const fps = Math.max(1, Number(conf.fps) || 6);
+    const url = (n) => '/vendor/avatar-frames/' + encodeURIComponent(item.dir)
+      + '/assets/frame-' + n + '.webp';
+    img.src = url(1);
+    host.appendChild(img);
+    const reduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    let index = 1, timer = 0;
+    if (!(reduced && reduced.matches)) {
+      timer = window.setInterval(() => {
+        index = (index % count) + 1;
+        img.src = url(index);
+      }, 1000 / fps);
+    }
+    const controller = { destroy() { if (timer) window.clearInterval(timer); img.remove(); } };
+    this.paintedFrames.set(host, controller);
+    return controller;
+  },
+
 
   /** 叶片类框（秋日树）：静态树 + 六片落叶。**原实现原样保留**，只换了方法名。 */
   mountLeafFrame(host, item) {
@@ -477,8 +529,8 @@ Object.assign(BAND, {
       flakes.length = 0;
       const sizeK = Math.max(0.4, Math.min(2, Number(conf.size) || 1));
       // `density` = 每 100px 画布的基准粒子数，按面积缩放。
-      // 小画布（名册 / 侧栏的 40–55px 头像）限粒子数：一屏几十个框同时跑 RAF，不能按面积撒满。
-      const cap = width < 64 ? 26 : 420;
+      // 上限只防超大画布，不按头像尺寸分级（用户要求全局同密度）。
+      const cap = 420;   // 2026-12-10：不再给 <64px 画布限 26 颗，全局密度与个人页一致
       const n = Math.max(12, Math.min(cap, Math.round(conf.density * Math.pow(width / 100, 2))));
       for (let i = 0; i < n; i++) {
         const dot = Math.random() < 0.68;                       // 六成白点、四成六角雪花
@@ -1357,6 +1409,7 @@ Object.assign(BAND, {
     this.cleanupFrames();
     for (const [el, member] of this.paintedAvatars) {
       if (!el.isConnected) { this.paintedAvatars.delete(el); continue; }
+      delete el.__bandAvatarSig;
       this.paintAvatar(el, member);
     }
   },

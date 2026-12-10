@@ -62,7 +62,7 @@
             <div class="pn-field"><div class="pn-field-heading"><span>预置头像</span></div><div id="av-grid" class="av-groups"></div><div class="av-picked"><strong id="av-name">不用头像</strong><p id="av-desc" hidden></p></div></div>
           </div>
           <div id="pn-subpanel-frame" role="tabpanel" aria-labelledby="pn-subtab-frame" hidden>
-            <div class="pn-field"><div class="pn-field-heading"><span>预置头像框</span></div><div id="fr-grid" class="av-groups"></div><div class="av-picked"><strong id="fr-name">不用头像框</strong><p id="fr-desc" hidden></p></div></div>
+            <div class="pn-field"><div class="pn-field-heading"><span>预置头像框</span></div><div id="fr-grid" class="av-groups"></div><div class="av-picked av-picked-row"><div><strong id="fr-name">不用头像框</strong><p id="fr-desc" hidden></p></div><span id="fr-author" class="av-by" hidden></span></div></div>
           </div>
         </div>
         <div id="pn-panel-details" role="tabpanel" aria-labelledby="pn-tab-details" hidden>
@@ -122,6 +122,11 @@ function syncFrameName() {
   el('fr-name').textContent=item?item.name:'头像框不可用';
   const desc=item&&typeof item.description==='string'?item.description:'';
   el('fr-desc').textContent=desc;el('fr-desc').hidden=!desc.trim();
+  // 作者署名（2026-12-10）：没选中框就不显示；清单没写 author 时按「无名氏」。
+  const author=item?(typeof item.author==='string'&&item.author.trim()?item.author.trim():'无名氏'):'';
+  const byEl=el('fr-author');
+  byEl.textContent=author?'by '+author:'';
+  byEl.hidden=!author;
 }
 function fillForm() {
   picked=profile.avatar||null;pickedFrame=profile.avatarFrame||null;el('f-intro').value=profile.intro||'';el('f-contact').value=profile.contact||'';el('f-birthday').value=profile.birthday||'';
