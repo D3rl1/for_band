@@ -94,6 +94,7 @@ const BAND = {
     const R = 10.5;
     const SPIN_MS = 820;
     const MORPH_MS = 620;
+    const SPIN_DELAY_MS = 250;   // 防闪烁加载延迟：250ms 内返回的极快请求不闪转圈
     const original = (el.textContent || '').trim();
     const L = {
       idle: original,
@@ -156,6 +157,7 @@ const BAND = {
     let phase = 'idle';
     let gen = 0;
     let raf = 0;
+    let delayTimer = 0;
     let spinT0 = 0;
     let morphT0 = 0;
     let morphStart = null;
@@ -178,6 +180,8 @@ const BAND = {
     const stop = () => {
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
+      if (delayTimer) clearTimeout(delayTimer);
+      delayTimer = 0;
     };
     const busy = () => phase === 'pending' || phase === 'spinning' || phase === 'morphing';
 
@@ -225,14 +229,20 @@ const BAND = {
         successPromise = null;
         successResolve = null;
         renderIdle();
-        label.textContent = L.busy;
+        label.textContent = L.idle;
         setPhase('pending');
         setBusy(true);
-        if (!reduced()) {
-          spinT0 = performance.now();
-          setPhase('spinning');
-          raf = requestAnimationFrame(spinFrame(myGen));
-        }
+        // 防闪烁加载延迟：极快请求在 SPIN_DELAY_MS 内完成时不闪转圈，直接进入成功成勾或错误态
+        delayTimer = setTimeout(() => {
+          delayTimer = 0;
+          if (myGen !== gen || phase !== 'pending') return;
+          label.textContent = L.busy;
+          if (!reduced()) {
+            spinT0 = performance.now();
+            setPhase('spinning');
+            raf = requestAnimationFrame(spinFrame(myGen));
+          }
+        }, SPIN_DELAY_MS);
         return true;
       },
       /** 两阶段操作：文件传完、业务记录还没保存时改文案，等待不中断。 */
@@ -700,6 +710,28 @@ const BAND = {
   },
 
   /**
+   * 同步标记当前是否处于网页录音（或准备打开麦克风）状态，并协调 iOS `navigator.audioSession`。
+   * <p>
+   * ⚠️ 节拍器单用时切 `'playback'` 可外放全音量；但只要录音正在/即将使用 `getUserMedia`，
+   * 就必须切到 `'play-and-record'`——若保持或强行改成 `'playback'`，iOS Safari/PWA 会
+   * 中断麦克风采集或与 `AudioContext` 互斥，导致节拍器和录音机无法同时运行。
+   * @param {boolean} active 是否正在录音
+   */
+  setRecordingAudio(active) {
+    this._recordingActive = !!active;
+    try {
+      if (!navigator.audioSession) return;
+      if (this._recordingActive) {
+        if (navigator.audioSession.type !== 'play-and-record') {
+          navigator.audioSession.type = 'play-and-record';
+        }
+      } else if (navigator.audioSession.type === 'play-and-record') {
+        navigator.audioSession.type = 'playback';
+      }
+    } catch (e) { /* 不支持的浏览器忽略 */ }
+  },
+
+  /**
    * 把全页唯一的 `AudioContext` 弄到 **`running`**。节拍器「开始」在用户手势里调它。
    * <p>
    * ⚠️ **必须在手势里同步建上下文、再 await `resume()`**：iOS / 鸿蒙上上下文可能一出生就是
@@ -709,11 +741,17 @@ const BAND = {
    * @returns {Promise<AudioContext|null>} running 的上下文；拿不到就 `null`
    */
   async ensureAudio() {
-    // iOS 16.4+/17+ 默认 audioSession 为 auto/ambient，会受静音键与系统压低音量影响；
-    // 节拍器是用户主动点击播放，切到 playback 可走外放全音量（已有 play-and-record 时不覆盖）。
+    // iOS 16.4+/17+/18+ 默认 audioSession 为 auto/ambient，会受静音键与系统压低音量影响；
+    // 未在录音时切到 playback 可走外放全音量；正在录音时必须保持 play-and-record，绝不覆盖为 playback。
     try {
-      if (navigator.audioSession && (navigator.audioSession.type === 'auto' || navigator.audioSession.type === 'ambient')) {
-        navigator.audioSession.type = 'playback';
+      if (navigator.audioSession) {
+        if (this._recordingActive) {
+          if (navigator.audioSession.type !== 'play-and-record') {
+            navigator.audioSession.type = 'play-and-record';
+          }
+        } else if (navigator.audioSession.type === 'auto' || navigator.audioSession.type === 'ambient' || navigator.audioSession.type === 'play-and-record') {
+          navigator.audioSession.type = 'playback';
+        }
       }
     } catch (e) { /* 不支持的浏览器忽略 */ }
     if (!this._ac) {
@@ -801,7 +839,7 @@ const BAND = {
         }
       }
       const ac = this._ac;
-      if (ac.state === 'suspended') {
+      if (ac.state === 'suspended' || ac.state === 'interrupted') {
         Promise.resolve(ac.resume()).catch(() => {});
       }
       const t = Math.max(when || 0, ac.currentTime);
@@ -953,15 +991,24 @@ Object.assign(BAND, {
       if (staleInk) document.documentElement.dataset.palette = 'ink';
       const map = cfg && !staleInk && cfg.tokens && cfg.tokens[theme];
       const style = document.documentElement.style;
-      this._tokenKeys().forEach((k) => {
-        // ⚠️ 夜间 hero 与 `band-nav.js` 同一口径：**不读缓存**。旧配置把 --hero-1/2 存成
-        // 固定 neutral tone（旧版 tone 6 = 夜间 surface ⇒ 活动页大卡与页底同色），
-        // 这里清掉内联值，让 band.css §1b 的 accent 掺色公式生效，旧用户无需重选主题。
-        const skipHero = theme === 'dark' && (k === '--hero-1' || k === '--hero-2');
-        if (map && typeof map[k] === 'string' && !skipHero) style.setProperty(k, map[k]);
-        else style.removeProperty(k);
-      });
-      style.colorScheme = theme === 'dark' ? 'dark' : 'light';
+      if (map || this._hasInlineTokens !== false) {
+        let wrote = false;
+        this._tokenKeys().forEach((k) => {
+          // ⚠️ 夜间 hero 与 `band-nav.js` 同一口径：**不读缓存**。旧配置把 --hero-1/2 存成
+          // 固定 neutral tone（旧版 tone 6 = 夜间 surface ⇒ 活动页大卡与页底同色），
+          // 这里清掉内联值，让 band.css §1b 的 accent 掺色公式生效，旧用户无需重选主题。
+          const skipHero = theme === 'dark' && (k === '--hero-1' || k === '--hero-2');
+          if (map && typeof map[k] === 'string' && !skipHero) {
+            if (style.getPropertyValue(k) !== map[k]) style.setProperty(k, map[k]);
+            wrote = true;
+          } else if (style.getPropertyValue(k)) {
+            style.removeProperty(k);
+          }
+        });
+        this._hasInlineTokens = wrote;
+      }
+      const scheme = theme === 'dark' ? 'dark' : 'light';
+      if (style.colorScheme !== scheme) style.colorScheme = scheme;
     },
 
     /** 旧 8 页有静态 `.ev-appbar` ⇒ 只接线；其余标准导航页就地注入一份（不含「今天」chip）。 */
@@ -1030,6 +1077,36 @@ Object.assign(BAND, {
       this._set(this.THEME_KEY, document.documentElement.dataset.theme);
     },
 
+    /**
+     * 把视口内正在播动画的头像框 Canvas 临时剥离出 root 快照：
+     * 各自占一个独立 view-transition-name，既保持 60fps 流畅播放、又不再每帧标脏整屏 ::view-transition-new(root)。
+     */
+    _liftAvatarFrames() {
+      this._clearLiftedFrames();
+      if (!BAND.paintedFrames || !BAND.paintedFrames.size) return;
+      const lifted = [];
+      for (const host of BAND.paintedFrames.keys()) {
+        if (lifted.length >= 8) break;
+        if (!host || !host.isConnected) continue;
+        const canvas = host.querySelector('.band-avatar-frame');
+        if (!canvas) continue;
+        const r = canvas.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) continue;
+        canvas.style.viewTransitionName = 'theme-av-' + lifted.length;
+        lifted.push(canvas);
+      }
+      this._liftedFrames = lifted;
+    },
+
+    _clearLiftedFrames() {
+      if (!this._liftedFrames || !this._liftedFrames.length) return;
+      for (const canvas of this._liftedFrames) {
+        try { canvas.style.viewTransitionName = ''; } catch (e) { /* 节点已卸载 */ }
+      }
+      this._liftedFrames = [];
+    },
+
     toggleNight() {
       const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
       const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1038,21 +1115,44 @@ Object.assign(BAND, {
       const r = btn.getBoundingClientRect();
       const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       const cr = Math.hypot(Math.max(cx, innerWidth - cx), Math.max(cy, innerHeight - cy)) * 1.05;
-      const style = document.documentElement.style;
-      style.setProperty('--cx', cx + 'px');
-      style.setProperty('--cy', cy + 'px');
-      style.setProperty('--cr', cr + 'px');
       const cls = document.documentElement.classList;
       const gen = ++this._gen;
       cls.add('theme-xvt');
+      this._liftAvatarFrames();
       try {
         const t = document.startViewTransition(() => this.setTheme(next));
-        // 只有**最新一代**的过渡结束才摘门控类；被连点替换掉的旧过渡不能提前摘（#234）。
-        const done = () => { if (gen === this._gen) cls.remove('theme-xvt'); };
+        // 只有**最新一代**的过渡结束才摘门控类并归位头像框；被连点替换掉的旧过渡不能提前摘（#234）。
+        const done = () => {
+          if (gen !== this._gen) return;
+          cls.remove('theme-xvt');
+          this._clearLiftedFrames();
+        };
+        if (t && t.ready) {
+          t.ready.then(() => {
+            if (gen !== this._gen) return;
+            try {
+              document.documentElement.animate(
+                {
+                  clipPath: [
+                    `circle(0px at ${cx}px ${cy}px)`,
+                    `circle(${cr}px at ${cx}px ${cy}px)`,
+                  ],
+                },
+                {
+                  duration: 520,
+                  easing: 'cubic-bezier(.22,.61,.36,1)',
+                  fill: 'both',
+                  pseudoElement: '::view-transition-new(root)',
+                }
+              );
+            } catch (e) { /* 极少数环境不支持 pseudoElement 动画时退回即时切换 */ }
+          }, () => {});
+        }
         if (t && t.finished) t.finished.then(done, done);
         else done();
       } catch (e) {
         cls.remove('theme-xvt');
+        this._clearLiftedFrames();
         this.setTheme(next);
       }
     },

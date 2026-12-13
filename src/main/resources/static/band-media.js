@@ -211,7 +211,7 @@ Object.assign(BAND, {
     // 同一颗头像只要 头像 / 框 / 姓名 没变就**不重建**——否则每次 renderCard()、列表重绘、
     // 甚至打字触发的一次重画，都会 destroy 掉 canvas、雪花从 0 秒重新淡入，看起来像"断了一下"。
     const sig = JSON.stringify([avatar, frameId, member && member.name]);
-    if (el.__bandAvatarSig === sig && el.querySelector('.band-avatar-inner') && (!frameId || el.querySelector('canvas.band-avatar-frame'))) {
+    if (el.__bandAvatarSig === sig && el.querySelector('.band-avatar-inner') && (!frameId || el.querySelector('.band-avatar-frame'))) {
       return;
     }
     el.__bandAvatarSig = sig;
@@ -314,18 +314,11 @@ Object.assign(BAND, {
     const kind = item && typeof item.render === 'string' ? item.render : 'leaves';
     if (kind === 'sprite') return this.mountSpriteFrame(host, item);
     if (kind === 'snow') return this.mountSnowFrame(host, item);
-    if (kind === 'snow') return this.mountSnowFrame(host, item);
     return this.mountLeafFrame(host, item);
   },
 
   /**
-   * 图片类框（静态）：清单 `render: "image"` 直接贴 `still.webp` 整张挂件，
-   * **不建 canvas、不跑 RAF**——"静态"就是零开销；文字/图形都烘焙在图里（docs/14 §14.6.4）。
-   */
-
-
-  /**
-   * 帧序列框（`render: "sprite"`）：按 `sprite.fps` 轮播 `assets/frame-1..N.webp`，
+   * 帧序列框（`render: "sprite"`）：按 `sprite.fps` 轮播 `assets/frame-1..N.webp`,
    * **低帧率**是刻意的——用户要的就是"一帧一帧、略感卡卡"的手绘动效。
    * `prefers-reduced-motion` 下只显示第 1 帧、不起定时器。
    */

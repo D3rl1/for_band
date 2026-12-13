@@ -90,6 +90,103 @@ function attachPlayerSize(el) {
   else window.addEventListener('resize', fit, { passive: true });
 }
 
+/* ---- 播放倍速（0.5x / 1x / 2x）：单颗胶囊按钮 + 浮出小气泡，列表卡与试听卡共用且页内同步 ---- */
+const PLAYBACK_RATES = [0.5, 1, 2];
+let currentPlaybackRate = 1;
+const rateBindings = new Set();
+let openRatePop = null;
+
+function rateLabel(rate) {
+  return rate + 'x';
+}
+
+function closeRatePop(focusBtn) {
+  if (!openRatePop) return;
+  const { btn, pop } = openRatePop;
+  pop.hidden = true;
+  btn.setAttribute('aria-expanded', 'false');
+  openRatePop = null;
+  if (focusBtn && btn.isConnected) btn.focus({ preventScroll: true });
+}
+
+document.addEventListener('click', (e) => {
+  if (!openRatePop) return;
+  if (!openRatePop.wrap.contains(e.target)) closeRatePop(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && openRatePop) closeRatePop(true);
+});
+
+function applyAudioRate(audio, rate) {
+  if (!audio) return;
+  audio.defaultPlaybackRate = rate;
+  audio.playbackRate = rate;
+}
+
+function syncRateWrap(wrapEl, rate) {
+  if (!wrapEl) return;
+  const btn = wrapEl.querySelector('.rc-rate-btn');
+  if (btn) {
+    const lab = rateLabel(rate);
+    btn.textContent = lab;
+    btn.classList.toggle('is-custom', rate !== 1);
+    btn.setAttribute('aria-label', '播放倍速：' + lab);
+  }
+  for (const opt of wrapEl.querySelectorAll('.rc-rate-opt[data-rate]')) {
+    const on = Number(opt.dataset.rate) === rate;
+    opt.setAttribute('aria-checked', on ? 'true' : 'false');
+  }
+}
+
+function setPlaybackRate(rate) {
+  if (!PLAYBACK_RATES.includes(rate)) return;
+  currentPlaybackRate = rate;
+  for (const b of rateBindings) {
+    if (b.wrapEl && !b.wrapEl.isConnected && b.audio && !b.audio.isConnected) {
+      rateBindings.delete(b);
+      continue;
+    }
+    applyAudioRate(b.audio, rate);
+    syncRateWrap(b.wrapEl, rate);
+  }
+}
+
+function wirePlaybackRate(audio, wrapEl) {
+  const binding = { audio, wrapEl };
+  rateBindings.add(binding);
+  applyAudioRate(audio, currentPlaybackRate);
+  syncRateWrap(wrapEl, currentPlaybackRate);
+  if (wrapEl) {
+    const btn = wrapEl.querySelector('.rc-rate-btn');
+    const pop = wrapEl.querySelector('.rc-rate-pop');
+    if (btn && pop) {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = openRatePop && openRatePop.wrap === wrapEl;
+        closeRatePop(false);
+        if (!isOpen) {
+          pop.hidden = false;
+          btn.setAttribute('aria-expanded', 'true');
+          openRatePop = { wrap: wrapEl, btn, pop };
+        }
+      });
+      pop.addEventListener('click', (e) => {
+        const opt = e.target.closest('.rc-rate-opt[data-rate]');
+        if (!opt) return;
+        e.stopPropagation();
+        const r = Number(opt.dataset.rate);
+        if (PLAYBACK_RATES.includes(r)) setPlaybackRate(r);
+        closeRatePop(true);
+      });
+    }
+  }
+  if (audio) {
+    const reapply = () => applyAudioRate(audio, currentPlaybackRate);
+    audio.addEventListener('loadedmetadata', reapply);
+    audio.addEventListener('play', reapply);
+  }
+}
+
 function wireSeekPlayer(audio, opts) {
   const range = opts.range, fill = opts.fill, time = opts.time, floatEl = opts.float;
   const curEl = opts.cur, totalEl = opts.total;
@@ -777,7 +874,18 @@ function card(r, opts = {}) {
              <input class="rc-range" type="range" min="0" max="0" step="0.01" value="0" aria-label="播放进度" disabled>
            </div>
          </div>
-         <div class="rc-time"><span class="rc-cur">0:00</span><span class="rc-total"></span></div>
+         <div class="rc-time">
+           <span class="rc-cur">0:00</span>
+           <div class="rc-rate-wrap">
+             <button class="rc-rate-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="播放倍速：1x">1x</button>
+             <div class="rc-rate-pop" role="menu" aria-label="选择播放倍速" hidden>
+               <button class="rc-rate-opt" type="button" role="menuitemradio" data-rate="0.5" aria-checked="false">0.5x</button>
+               <button class="rc-rate-opt" type="button" role="menuitemradio" data-rate="1" aria-checked="true">1x</button>
+               <button class="rc-rate-opt" type="button" role="menuitemradio" data-rate="2" aria-checked="false">2x</button>
+             </div>
+           </div>
+           <span class="rc-total"></span>
+         </div>
        </div>
      </div>
      <div class="rc-thread" hidden></div>`;
@@ -803,6 +911,7 @@ function card(r, opts = {}) {
     cur: el.querySelector('.rc-cur'), total: totalTime,
     float: el.querySelector('.rc-float'), fallback: r.durationSec,
   });
+  wirePlaybackRate(audio, el.querySelector('.rc-rate-wrap'));
   attachWave(audio, el.querySelector('.rc-wave'));
   const key = cacheKey(r.fileId);
 
@@ -835,6 +944,7 @@ function card(r, opts = {}) {
   });
 
   const startPlay = () => {
+    applyAudioRate(audio, currentPlaybackRate);
     const p = audio.play();
     if (p && p.catch) p.catch(() => {
       // 取流已经成功（src 已设好），只是浏览器这次不认手势：提示再点一次，下一次秒开
@@ -1473,7 +1583,11 @@ function syncAssignSelect() {
   }
 }
 
-/* —— #238 本周练习卡：只读 `current` 接口；日期范围接口没有，本轮不显示 —— */
+/* —— #238 本周练习卡（2026-12-08 升级：方案 A 视觉 + 全完成自动收起）：只读 `current` 接口 —— */
+const ICON_WEEK_MIC = '<svg class="rc-week-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>';
+let weekExpanded = false;
+let weekPrevAllDone = false;
+
 function weekRow(a) {
   const row = document.createElement('div');
   row.className = 'rc-week-row' + (a.linked ? ' is-done' : '');
@@ -1489,15 +1603,19 @@ function weekRow(a) {
   p.className = 'rc-week-p';
   p.textContent = a.pieceId ? (a.pieceTitle || '曲目') : '基本功 · 无曲目';
   tx.append(t, p);
-  const st = document.createElement('span');
-  st.className = 'rc-week-st';
-  st.textContent = a.linked ? '已交' : '未交';
   const go = document.createElement('button');
   go.type = 'button';
-  go.className = 'rc-btn rc-btn-line rc-btn-sm rc-week-go';
   go.dataset.weekGo = String(a.id);
-  go.textContent = a.linked ? '再录一条' : '去录音';
-  row.append(dot, tx, st, go);
+  if (a.linked) {
+    go.className = 'rc-week-go rc-week-go-done';
+    go.textContent = '再录';
+    go.setAttribute('aria-label', '再录：' + a.title);
+  } else {
+    go.className = 'rc-btn rc-btn-primary rc-btn-sm rc-week-go';
+    go.innerHTML = ICON_WEEK_MIC + '<span>去录</span>';
+    go.setAttribute('aria-label', '去录：' + a.title);
+  }
+  row.append(dot, tx, go);
   return row;
 }
 
@@ -1512,22 +1630,38 @@ function renderWeekCard() {
   const note = byId('week-note');
   const prog = byId('week-prog');
   const progFill = byId('week-prog-fill');
+  const banner = byId('week-banner');
+  const bannerTitle = byId('week-banner-title');
+  const body = byId('week-body');
+  const badge = byId('week-badge');
+  const collapseBtn = byId('week-collapse');
   host.textContent = '';
   sum.textContent = '';
   note.textContent = '';
   note.hidden = true;
   if (prog) prog.hidden = true;
+  if (banner) banner.hidden = true;
+  if (body) body.hidden = false;
+  if (badge) badge.hidden = true;
+  if (collapseBtn) collapseBtn.hidden = true;
+  card.classList.remove('is-collapsed', 'is-all-done', 'is-empty');
   if (me.status === 'PAUSED') {
+    weekPrevAllDone = false;
+    card.classList.add('is-empty');
     note.textContent = '休团期间免交录音作业';
     note.hidden = false;
     return;
   }
   if (!me.sectionId) {
+    weekPrevAllDone = false;
+    card.classList.add('is-empty');
     note.textContent = '你没有所属声部，不参与本周作业。';
     note.hidden = false;
     return;
   }
   if (assignStatus === 'error' && !currentAssignments.length) {
+    weekPrevAllDone = false;
+    card.classList.add('is-empty');
     note.textContent = '本周练习加载失败。';
     note.hidden = false;
     const retry = document.createElement('button');
@@ -1539,22 +1673,51 @@ function renderWeekCard() {
     return;
   }
   if (!currentAssignments.length) {
+    weekPrevAllDone = false;
+    card.classList.add('is-empty');
     note.textContent = assignStatus === 'loading' ? '正在加载本周练习…' : '本周未布置作业。';
     note.hidden = false;
     return;
   }
   const done = currentAssignments.filter((a) => a.linked).length;
-  sum.textContent = done + ' / ' + currentAssignments.length + ' 项已提交';
+  const total = currentAssignments.length;
+  const allDone = total > 0 && done === total;
+  if (allDone && !weekPrevAllDone) weekExpanded = false;
+  if (!allDone) weekExpanded = false;
+  weekPrevAllDone = allDone;
+  const collapsed = allDone && !weekExpanded;
+
+  sum.textContent = done + ' / ' + total;
   if (prog && progFill) {
     prog.hidden = false;
-    progFill.style.width = (currentAssignments.length ? Math.round(done / currentAssignments.length * 100) : 0) + '%';
+    progFill.style.width = (total ? Math.round(done / total * 100) : 0) + '%';
   }
   for (const a of currentAssignments) host.appendChild(weekRow(a));
+  card.classList.toggle('is-all-done', allDone);
+  card.classList.toggle('is-collapsed', collapsed);
+  if (badge) badge.hidden = !allDone;
+  if (collapseBtn) collapseBtn.hidden = !allDone;
+  if (banner) banner.hidden = !collapsed;
+  if (body) body.hidden = collapsed;
+  if (bannerTitle && collapsed) {
+    bannerTitle.textContent = '本周 ' + total + ' 项练习已全部完成';
+  }
   if (assignStatus === 'error') {
     note.textContent = '更新失败，显示的是上一次的练习。';
     note.hidden = false;
   }
 }
+
+byId('week-expand')?.addEventListener('click', () => {
+  weekExpanded = true;
+  renderWeekCard();
+  byId('week-collapse')?.focus({ preventScroll: true });
+});
+byId('week-collapse')?.addEventListener('click', () => {
+  weekExpanded = false;
+  renderWeekCard();
+  byId('week-expand')?.focus({ preventScroll: true });
+});
 
 byId('week-card').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-week-go]');
@@ -2053,6 +2216,8 @@ function togglePause() {
 
 function stopStream() {
   if (recStream) { recStream.getTracks().forEach((t) => t.stop()); recStream = null; }
+  BAND.setRecordingAudio(false);
+  if (typeof metro !== 'undefined' && metro.on) resumeMetroAfterRouteChange();
 }
 
 function stopTake() {
@@ -2220,12 +2385,16 @@ async function startRecording() {
     //    自动增益**全打开** —— 那三样是**为语音通话调的**：自动增益来回压电平、降噪把**乐器的弱音尾巴当噪声掐掉**、
     //    回声消除连带压平乐器。给乐器录音，这是缺陷不是保守。代价（有意的取舍）：关掉回声消除 ⇒
     //    **外放时节拍声必然进录音** ⇒ 所以要戴耳机。
+    // iOS 上启动 getUserMedia 前必须先切到 play-and-record，否则若节拍器已切到 playback，两者会互斥
+    BAND.setRecordingAudio(true);
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
     });
     // 等权限弹窗期间另一条已经进了试听卡 / 选了一批文件：这条不能再开（两条并存会让状态收敛不了）
     if (pendingTake || recState !== 'idle' || (batch && batch.items.length)) {
       stream.getTracks().forEach((t) => t.stop());
+      BAND.setRecordingAudio(false);
+      if (metro.on) resumeMetroAfterRouteChange();
       BAND.toast('先上传或丢弃这条');
       return;
     }
@@ -2257,9 +2426,13 @@ async function startRecording() {
     };
     recorder.start();
     recDemoStart();
+    // 若节拍器已在响，getUserMedia 切换音频硬件路由可能短暂中断 AudioContext，立即恢复并重对齐
+    if (metro.on) resumeMetroAfterRouteChange();
     // 自动模式：开录前就给出按当前字段 + 当前速度的建议（手改过就不碰）
     if (nameMode === 'auto') applyAutoName();
   } catch (e) {
+    BAND.setRecordingAudio(false);
+    if (metro.on) resumeMetroAfterRouteChange();
     // 按 err.name 分流：站内拒绝 / 系统未授权 / 没有设备 / 非安全上下文，处理路径完全不同
     recFail(e && e.name);
   }
@@ -2339,6 +2512,7 @@ const rvSeek = wireSeekPlayer(rvAudio, {
   },
 });
 attachWave(rvAudio, byId('rv-wave'));
+wirePlaybackRate(rvAudio, byId('rc-review')?.querySelector('.rc-rate-wrap'));
 attachPlayerSize(byId('rc-review'));
 let probing = false;
 
@@ -3256,6 +3430,7 @@ rvAudio.addEventListener('ended', () => {
 rvPlay.addEventListener('click', () => {
   if (!activeTake()) return;
   if (!rvAudio.paused) { rvAudio.pause(); return; }
+  applyAudioRate(rvAudio, currentPlaybackRate);
   const p = rvAudio.play();
   if (p && p.catch) p.catch(() => BAND.toast('再点一次播放'));
 });
@@ -3400,7 +3575,8 @@ const MT_RUN_HINT = IS_APP_SHELL
 function diagSuffix() {
   if (!DIAG) return '';
   const ac = BAND._ac;
-  return ' ［诊断］AudioContext: ' + (ac ? ac.state : '未创建')
+  const sess = navigator.audioSession ? ' · Session: ' + navigator.audioSession.type : '';
+  return ' ［诊断］AudioContext: ' + (ac ? ac.state : '未创建') + sess
     + ' · UA: ' + navigator.userAgent;
 }
 
@@ -3424,6 +3600,14 @@ function queueVisual(beat, when, epoch) {
 function schedule() {
   const ac = BAND._ac;
   if (!ac || !metro.on) return;
+  if (ac.state !== 'running') {
+    // iOS 在录音启停切换音频路由时可能短暂将 AudioContext 置为 interrupted/suspended，自动尝试恢复
+    if (!ac._resuming) {
+      ac._resuming = true;
+      Promise.resolve(ac.resume()).catch(() => {}).finally(() => { ac._resuming = false; });
+    }
+    return;
+  }
   const stepSec = (60 / metro.bpm) / metro.sub;
   if (metro.next < ac.currentTime - stepSec) {
     metro.next = ac.currentTime;
@@ -3502,6 +3686,17 @@ function stopMetro() {
 
 /** ⚠️ 规格写死：切到后台时**必须明确提示"节拍器已停"，不许静默**——无声无息地哑掉比报错更坏。 */
 function metroNotice(text) { setHint(text, true); BAND.toast(text); }
+
+/** 录音启停切换音频硬件路由后，确保正在运行的节拍器恢复并重对齐时钟（不堆叠补播）。 */
+function resumeMetroAfterRouteChange() {
+  if (!metro.on) return;
+  BAND.ensureAudio().then((ac) => {
+    if (!ac || !metro.on) return;
+    const stepSec = (60 / metro.bpm) / metro.sub;
+    if (metro.next < ac.currentTime) metro.next = ac.currentTime + stepSec;
+    schedule();
+  }).catch(() => {});
+}
 
 /** 改设置：正在响时无缝重启（清旧排程、重起）。 */
 function metroRestart() { if (metro.on) { stopMetro(); startMetro().catch(showMetroFailure); } }

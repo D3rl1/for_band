@@ -16,6 +16,7 @@
     { "id": "fluent-drum", "name": "鼓", "file": "fluent-drum.svg" },
     { "id": "fluent-microphone", "name": "麦克风", "file": "fluent-microphone.svg" },
     { "id": "band-chubby", "name": "黄胖胖", "file": "band-chubby.png", "description": "只是一只单纯的黄胖胖。" },
+    { "id": "band-chubby-taichi", "name": "太极黄胖胖", "file": "band-chubby-taichi.png", "description": "简化24式太极拳之一：单鞭" },
     { "id": "band-sunlit-mountains", "name": "晴日云山", "file": "band-sunlit-mountains.webp", "stillFile": "band-sunlit-mountains-still.png", "animated": true, "description": "日光越过云海，远山依次醒来。" }
   ]
 }

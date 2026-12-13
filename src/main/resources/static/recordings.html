@@ -61,18 +61,37 @@
   </div>
 
   <div id="mine-pane">
-    <!-- #238 本周练习卡：数据唯一来源 `/api/recordings/assignments/current`（docs/08 §8.4） -->
+    <!-- #238 本周练习卡：数据唯一来源 `/api/recordings/assignments/current`（docs/08 §8.4、docs/14 §14.6.4） -->
     <section class="rc-week" id="week-card" hidden aria-label="本周练习">
-      <div class="rc-week-h">
-        <div class="rc-week-title">
-          <h3>本周练习</h3>
-          <span class="rc-week-sum" id="week-sum"></span>
+      <div class="rc-week-banner" id="week-banner" hidden>
+        <span class="rc-week-bdot" aria-hidden="true"></span>
+        <div class="rc-week-btx">
+          <b id="week-banner-title"></b>
+          <span>点右侧展开可查看或补录</span>
         </div>
-        <div class="rc-week-prog" id="week-prog" hidden aria-hidden="true">
-          <i id="week-prog-fill"></i>
-        </div>
+        <button class="rc-btn rc-btn-line rc-btn-sm rc-week-toggle" type="button" id="week-expand"
+                aria-expanded="false" aria-controls="week-list">展开</button>
       </div>
-      <div class="rc-week-list" id="week-list"></div>
+      <div class="rc-week-body" id="week-body">
+        <div class="rc-week-h">
+          <div class="rc-week-title">
+            <div class="rc-week-tleft">
+              <span class="rc-week-bar" aria-hidden="true"></span>
+              <h3>本周练习</h3>
+              <span class="rc-week-badge" id="week-badge" hidden>全部完成</span>
+            </div>
+            <div class="rc-week-tright">
+              <span class="rc-week-sum" id="week-sum"></span>
+              <button class="rc-week-collapse" type="button" id="week-collapse" hidden
+                      aria-expanded="true" aria-controls="week-list">收起</button>
+            </div>
+          </div>
+          <div class="rc-week-prog" id="week-prog" hidden aria-hidden="true">
+            <i id="week-prog-fill"></i>
+          </div>
+        </div>
+        <div class="rc-week-list" id="week-list"></div>
+      </div>
       <p class="rc-week-note" id="week-note" hidden></p>
     </section>
 
@@ -320,7 +339,18 @@
               <input class="rc-range" id="rv-range" type="range" min="0" max="0" step="0.01" value="0" aria-label="试听进度" disabled>
             </div>
           </div>
-          <div class="rc-time" id="rv-time"><span class="rc-cur" id="rv-cur">0:00</span><span class="rc-total" id="rv-total"></span></div>
+          <div class="rc-time" id="rv-time">
+            <span class="rc-cur" id="rv-cur">0:00</span>
+            <div class="rc-rate-wrap">
+              <button class="rc-rate-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="试听倍速：1x">1x</button>
+              <div class="rc-rate-pop" role="menu" aria-label="选择试听倍速" hidden>
+                <button class="rc-rate-opt" type="button" role="menuitemradio" data-rate="0.5" aria-checked="false">0.5x</button>
+                <button class="rc-rate-opt" type="button" role="menuitemradio" data-rate="1" aria-checked="true">1x</button>
+                <button class="rc-rate-opt" type="button" role="menuitemradio" data-rate="2" aria-checked="false">2x</button>
+              </div>
+            </div>
+            <span class="rc-total" id="rv-total"></span>
+          </div>
         </div>
       </div>
       <audio class="rc-audio" id="rv-audio" preload="metadata"></audio>

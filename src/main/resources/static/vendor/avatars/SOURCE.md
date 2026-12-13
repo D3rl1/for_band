@@ -86,6 +86,7 @@
 | 标识符 | 文件名 | 尺寸 | 作者 | 生成日期 | SHA256 |
 |---|---|---|---|---|---|
 | `band-chubby`（黄胖胖） | `band-chubby.png` | 128×128，8-bit RGBA，13,662 B | **朋友（已获许可）** | 2026-09-24 | `0adbd66a205fff128450b099a66df29069bbe1e9d82d9a99e938d37cc2b1635a` |
+| `band-chubby-taichi`（太极黄胖胖） | `band-chubby-taichi.png` | 256×256，8-bit RGBA，38,101 B | **用户提供（黄胖胖系列）** | 2026-12-08 | `778f36230cbc49f3195834ce6484c258ce2cf7abf39d1869a429d2aa7d739edd` |
 
 **生成方式**（样张脚本在 `design-samples/avatars-preview/_mkavatar.py`，**那份不进仓库**）：
 从作者给的原始位图 `_source.webp` 出发，按裁切方案 **A = (486, 40, 1046, 600)「只到肩、脸最大」**
