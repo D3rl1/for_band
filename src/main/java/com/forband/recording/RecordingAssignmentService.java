@@ -19,6 +19,7 @@ import com.forband.recording.dto.RecordingAssignmentDtos.ManageSectionView;
 import com.forband.recording.dto.RecordingAssignmentDtos.ManageView;
 import com.forband.recording.dto.RecordingAssignmentDtos.UpdateAssignmentRequest;
 import com.forband.recording.dto.RecordingAssignmentDtos.WeekView;
+import com.forband.recording.dto.RecordingDtos.CommentView;
 import com.forband.recording.dto.RecordingDtos.RecordingRow;
 import com.forband.section.Section;
 import com.forband.section.SectionMapper;
@@ -157,7 +158,7 @@ public class RecordingAssignmentService {
         Map<Long, Section> sections = sectionsOf(sectionIds);
         Map<Long, Piece> pieces = piecesOf(pieceIds);
         Map<Long, RecordingAssignment> assignments = assignmentsOf(assignmentIds);
-        Map<Long, Integer> commentCounts = commentCountsOf(recordings);
+        Map<Long, List<CommentView>> commentsByRec = commentsOf(recordings, members);
 
         List<AssignmentView> assignmentViews = current ? assignmentViews(weekAssignments, sections, pieces)
                 : List.of();
@@ -187,7 +188,7 @@ public class RecordingAssignmentService {
                     ? expectedBySection.getOrDefault(sectionId, List.of())
                     : List.of();
             sectionViews.add(buildSection(sectionId, section, sectionRecordings, sectionExpected,
-                    sectionAssignmentIds, current, members, sections, pieces, assignments, commentCounts));
+                    sectionAssignmentIds, current, members, sections, pieces, assignments, commentsByRec));
         }
         // 指挥 / 无固定声部者上传的录音（section_id 为空）：不参与三态，但别让它们在管理页消失。
         if (scope == null) {
@@ -195,7 +196,7 @@ public class RecordingAssignmentService {
                     .filter(r -> r.getSectionId() == null).toList();
             if (!noSection.isEmpty()) {
                 sectionViews.add(buildSection(null, null, noSection, List.of(), Set.of(), false,
-                        members, sections, pieces, assignments, commentCounts));
+                        members, sections, pieces, assignments, commentsByRec));
             }
         }
         sectionViews.sort(Comparator.comparingInt(
@@ -209,7 +210,7 @@ public class RecordingAssignmentService {
                                            boolean current, Map<Long, Member> members,
                                            Map<Long, Section> sections, Map<Long, Piece> pieces,
                                            Map<Long, RecordingAssignment> assignments,
-                                           Map<Long, Integer> commentCounts) {
+                                           Map<Long, List<CommentView>> commentsByRec) {
         Map<Long, List<Recording>> byMember = recordings.stream()
                 .collect(Collectors.groupingBy(Recording::getMemberId, LinkedHashMap::new,
                         Collectors.toList()));
@@ -222,7 +223,7 @@ public class RecordingAssignmentService {
         for (Long memberId : memberIds) {
             List<Recording> mine = byMember.getOrDefault(memberId, List.of());
             List<RecordingRow> rowsOfRecordings = mine.stream()
-                    .map(r -> toRow(r, members, sections, pieces, assignments, commentCounts))
+                    .map(r -> toRow(r, members, sections, pieces, assignments, commentsByRec))
                     .toList();
             boolean isExpected = expected.stream().anyMatch(m -> Objects.equals(m.getId(), memberId));
             int done = 0;
@@ -500,33 +501,50 @@ public class RecordingAssignmentService {
                 .collect(Collectors.toMap(RecordingAssignment::getId, a -> a));
     }
 
-    private Map<Long, Integer> commentCountsOf(List<Recording> recordings) {
+    private Map<Long, List<CommentView>> commentsOf(List<Recording> recordings, Map<Long, Member> knownMembers) {
         List<Long> ids = recordings.stream().map(Recording::getId).toList();
         if (ids.isEmpty()) {
             return Map.of();
         }
-        Map<Long, Integer> counts = new HashMap<>();
-        commentMapper.countByRecordingIds(ids).forEach(c ->
-                counts.put(c.getRecordingId(), c.getTotal() == null ? 0 : c.getTotal().intValue()));
-        return counts;
+        List<RecordingComment> rows = commentMapper.selectList(new LambdaQueryWrapper<RecordingComment>()
+                .in(RecordingComment::getRecordingId, ids)
+                .orderByAsc(RecordingComment::getId));
+        if (rows.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> missingAuthorIds = rows.stream()
+                .map(RecordingComment::getAuthorId)
+                .filter(aid -> !knownMembers.containsKey(aid))
+                .collect(Collectors.toSet());
+        Map<Long, Member> extraMembers = missingAuthorIds.isEmpty() ? Map.of() : membersOf(missingAuthorIds);
+        Map<Long, List<CommentView>> grouped = new HashMap<>();
+        for (RecordingComment row : rows) {
+            Member author = knownMembers.getOrDefault(row.getAuthorId(), extraMembers.get(row.getAuthorId()));
+            grouped.computeIfAbsent(row.getRecordingId(), k -> new ArrayList<>())
+                    .add(new CommentView(row.getId(), row.getAuthorId(),
+                            author == null ? null : author.getName(),
+                            row.getContent(), row.getCreatedAt()));
+        }
+        return grouped;
     }
 
     private RecordingRow toRow(Recording row, Map<Long, Member> members,
                                Map<Long, Section> sections, Map<Long, Piece> pieces,
                                Map<Long, RecordingAssignment> assignments,
-                               Map<Long, Integer> commentCounts) {
+                               Map<Long, List<CommentView>> commentsByRec) {
         Member member = members.get(row.getMemberId());
         Section section = row.getSectionId() == null ? null : sections.get(row.getSectionId());
         Piece piece = row.getPieceId() == null ? null : pieces.get(row.getPieceId());
         RecordingAssignment assignment = row.getAssignmentId() == null ? null
                 : assignments.get(row.getAssignmentId());
+        List<CommentView> comments = commentsByRec.getOrDefault(row.getId(), List.of());
         return new RecordingRow(row.getId(), row.getMemberId(),
                 member == null ? null : member.getName(),
                 section == null ? null : section.getName(),
                 row.getAssignmentId(), assignment == null ? null : assignment.getTitle(),
                 row.getPieceId(), piece == null ? null : piece.getTitle(), row.getTitle(),
                 row.getFileId(), row.getDurationSec(), row.getSizeBytes(), row.getUploadedAt(),
-                commentCounts.getOrDefault(row.getId(), 0));
+                comments.size(), comments);
     }
 
     private static int sectionOrder(Long sectionId, Map<Long, Section> sections) {

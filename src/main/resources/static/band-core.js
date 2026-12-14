@@ -6,7 +6,13 @@ const BAND = {
   /** 清登录态时**必须连身份缓存一起清**：否则同一个标签页换人登录，跳页首帧会闪出上一个人的名字。 */
   clearToken: () => {
     localStorage.removeItem('band_token');
-    try { sessionStorage.removeItem('band_me'); sessionStorage.removeItem('band.navigation.v1'); sessionStorage.removeItem('band.theme.from'); } catch (e) { /* 隐私模式 */ }
+    try {
+      sessionStorage.removeItem('band_me');
+      sessionStorage.removeItem('band.navigation.v1');
+      sessionStorage.removeItem('band.theme.from');
+      sessionStorage.removeItem('band_ev_morph_v1');
+      sessionStorage.removeItem('band_ev_list_cache_v1');
+    } catch (e) { /* 隐私模式 */ }
     BAND.navigation?.clear();
   },
 
@@ -42,7 +48,11 @@ const BAND = {
   /** 请求并解包：成功返回 data；code 40002 视为"已签到"成功；其余 toast 并 throw。 */
   async must(path, opts) {
     const envelope = await this.api(path, opts);
-    if (envelope.code === 0) return envelope.data;
+    if (envelope.code === 0) {
+      const m = opts && opts.method ? String(opts.method).toUpperCase() : 'GET';
+      if (m !== 'GET' && m !== 'HEAD' && this.modalDraft) this.modalDraft.clearActive();
+      return envelope.data;
+    }
     if (envelope.code === 40002) {
       this.toast('已签到，无需重复操作', 'success');
       return null;
@@ -1507,4 +1517,871 @@ BAND.initRipples();
   } else {
     boot();
   }
+})();
+
+/* ============================================================
+   共享物理过渡与 FLIP 动效原语（BAND.motion）
+   全部可随时打断、不依赖 transitionend 维护状态、自动尊重 prefers-reduced-motion。
+   ============================================================ */
+(() => {
+  const mqReduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const reduced = () => !!(mqReduce && mqReduce.matches);
+  const EASE_SPRING = 'cubic-bezier(.22, 1, .36, 1)';
+  const EASE_CLOSE  = 'cubic-bezier(.32, .72, 0, 1)';
+
+  /** FLIP 布局过渡：记录变化前坐标 → 执行 mutate → 平滑滑到新坐标 */
+  function flip(els, mutate, { duration = 380, scale = false } = {}) {
+    const list = [...(els || [])].filter(Boolean);
+    const first = new Map();
+    list.forEach((el) => {
+      if (el.offsetParent !== null) first.set(el, el.getBoundingClientRect());
+    });
+    mutate();
+    if (reduced()) return;
+    list.forEach((el) => {
+      const oldR = first.get(el);
+      if (!oldR || el.offsetParent === null) return;
+      const newR = el.getBoundingClientRect();
+      const dx = oldR.left - newR.left;
+      const dy = oldR.top - newR.top;
+      const sx = scale && newR.width ? oldR.width / newR.width : 1;
+      const sy = scale && newR.height ? oldR.height / newR.height : 1;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) return;
+      el.getAnimations().forEach((a) => a.cancel());
+      el.animate([
+        { transformOrigin: 'top left', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+        { transformOrigin: 'top left', transform: 'translate(0, 0) scale(1, 1)' },
+      ], { duration, easing: EASE_SPRING });
+    });
+  }
+
+  /**
+   * 列表重渲染无闪烁三轨道 FLIP：按 [data-flip-key] 匹配前后节点。
+   * - 留存项：绝不改透明度（零闪烁），直接平滑平移补位
+   * - 新入场项：柔和缩放淡入
+   * - 离场项：在原坐标用脱离文档流的幽灵快照缩淡退场（180ms），不干扰布局
+   */
+  function filterSwap(container, mutate, { duration = 360 } = {}) {
+    if (!container) { mutate(); return; }
+    // 清理上次未播完的离场幽灵
+    container.querySelectorAll('.band-flip-ghost').forEach((g) => g.remove());
+
+    const cRect = container.getBoundingClientRect();
+    const first = new Map();
+    const oldNodes = new Map();
+    container.querySelectorAll('[data-flip-key]').forEach((el) => {
+      if (el.offsetParent !== null) {
+        const key = el.dataset.flipKey;
+        first.set(key, el.getBoundingClientRect());
+        oldNodes.set(key, el);
+      }
+    });
+    mutate();
+    if (reduced() || !first.size) return;
+
+    const afterKeys = new Set();
+    let enterIdx = 0;
+    container.querySelectorAll('[data-flip-key]').forEach((el) => {
+      if (el.offsetParent === null) return;
+      const key = el.dataset.flipKey;
+      afterKeys.add(key);
+      const oldR = first.get(key);
+      if (oldR) {
+        const newR = el.getBoundingClientRect();
+        const dx = oldR.left - newR.left;
+        const dy = oldR.top - newR.top;
+        if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+          el.animate([
+            { transform: `translate(${dx}px, ${dy}px)` },
+            { transform: 'translate(0, 0)' },
+          ], { duration, easing: EASE_SPRING });
+        }
+      } else {
+        const delay = Math.min(enterIdx++ * 22, 88);
+        el.animate([
+          { opacity: 0, transform: 'scale(.95) translateY(6px)' },
+          { opacity: 1, transform: 'scale(1) translateY(0)' },
+        ], { duration: 260, delay, easing: EASE_SPRING, fill: 'backwards' });
+      }
+    });
+
+    // 离场项：只对卡片级节点（非整组容器）生成原位缩淡幽灵，丝滑退场
+    const exitingKeys = [...first.keys()].filter((k) => !afterKeys.has(k) && !k.startsWith('grp-'));
+    if (exitingKeys.length) {
+      if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
+      exitingKeys.forEach((key) => {
+        const oldEl = oldNodes.get(key);
+        const r = first.get(key);
+        if (!oldEl || !r || r.height <= 0) return;
+        const ghost = oldEl.cloneNode(true);
+        ghost.classList.add('band-flip-ghost');
+        ghost.removeAttribute('id');
+        ghost.removeAttribute('data-flip-key');
+        ghost.setAttribute('aria-hidden', 'true');
+        ghost.style.position = 'absolute';
+        ghost.style.left = (r.left - cRect.left) + 'px';
+        ghost.style.top = (r.top - cRect.top) + 'px';
+        ghost.style.width = r.width + 'px';
+        ghost.style.height = r.height + 'px';
+        ghost.style.margin = '0';
+        ghost.style.zIndex = '0';
+        ghost.style.pointerEvents = 'none';
+        container.appendChild(ghost);
+        const anim = ghost.animate([
+          { opacity: 1, transform: 'scale(1)' },
+          { opacity: 0, transform: 'scale(.94)' },
+        ], { duration: 180, easing: EASE_CLOSE, fill: 'forwards' });
+        anim.onfinish = anim.oncancel = () => ghost.remove();
+      });
+    }
+  }
+
+  /** 筛选栏 / Tab 栏弹簧滑块底色 */
+  function syncSegSlider(host, activeSelector) {
+    if (!host) return;
+    host.classList.add('band-seg-host');
+    let slider = host.querySelector(':scope > .band-seg-slider');
+    if (!slider) {
+      slider = document.createElement('span');
+      slider.className = 'band-seg-slider';
+      slider.setAttribute('aria-hidden', 'true');
+      host.prepend(slider);
+    }
+    const active = host.querySelector(activeSelector);
+    if (!active || active.offsetWidth <= 0) {
+      slider.style.opacity = '0';
+      return;
+    }
+    slider.style.opacity = '1';
+    slider.style.width = active.offsetWidth + 'px';
+    slider.style.height = active.offsetHeight + 'px';
+    slider.style.transform = `translate(${active.offsetLeft}px, ${active.offsetTop}px)`;
+  }
+
+  /**
+   * 通用折叠展开（可打断、展开 320ms 带轻墨迹显影，收起 190ms 更快）
+   * - 默认 mode='hidden'：自动管 el.hidden
+   * - className + invert：支持 `.is-hidden` 类控制显隐的面板（如 issues.html）
+   * - trigger：可选触发按钮，自动同步 aria-expanded
+   */
+  function toggleFold(el, open, { mode = 'hidden', className = '', invert = false, trigger = null, onDone } = {}) {
+    if (!el) return;
+    if (trigger) trigger.setAttribute('aria-expanded', String(!!open));
+    const applyState = (isOpen) => {
+      if (className) el.classList.toggle(className, invert ? !isOpen : isOpen);
+      else if (mode === 'hidden') el.hidden = !isOpen;
+    };
+
+    const seq = (el._bandFoldSeq || 0) + 1;
+    el._bandFoldSeq = seq;
+    el.getAnimations().forEach((a) => a.cancel());
+
+    if (reduced()) {
+      el.style.height = '';
+      el.style.overflow = '';
+      applyState(open);
+      if (onDone) onDone();
+      return;
+    }
+
+    if (open) {
+      applyState(true);
+      const startH = el.offsetHeight;
+      el.style.height = 'auto';
+      const targetH = el.scrollHeight;
+      if (targetH <= 0) {
+        el.style.height = '';
+        el.style.overflow = '';
+        if (onDone) onDone();
+        return;
+      }
+      el.style.overflow = 'hidden';
+      const anim = el.animate([
+        { height: startH + 'px', opacity: startH > 0 ? 1 : 0, transform: 'translateY(-6px)', filter: 'blur(2px)' },
+        { height: targetH + 'px', opacity: 1, transform: 'translateY(0)', filter: 'blur(0)' },
+      ], { duration: 320, easing: EASE_SPRING });
+      anim.onfinish = anim.oncancel = () => {
+        if (el._bandFoldSeq !== seq) return;
+        el.style.height = '';
+        el.style.overflow = '';
+        if (onDone) onDone();
+      };
+    } else {
+      const startH = el.offsetHeight;
+      if (startH <= 0) {
+        applyState(false);
+        if (onDone) onDone();
+        return;
+      }
+      el.style.overflow = 'hidden';
+      const anim = el.animate([
+        { height: startH + 'px', opacity: 1, transform: 'translateY(0)' },
+        { height: '0px', opacity: 0, transform: 'translateY(-4px)' },
+      ], { duration: 190, easing: EASE_CLOSE, fill: 'forwards' });
+      anim.onfinish = () => {
+        if (el._bandFoldSeq !== seq) return;
+        applyState(false);
+        anim.cancel();
+        el.style.height = '';
+        el.style.overflow = '';
+        if (onDone) onDone();
+      };
+      anim.oncancel = () => {
+        if (el._bandFoldSeq !== seq) return;
+        el.style.height = '';
+        el.style.overflow = '';
+      };
+    }
+  }
+
+  /** 弹层从触发按钮等比蹦出 / 合回按钮（等比缩放绝不压扁变形，又能清晰感到从按钮长出与收回） */
+  function morphOpen(overlay, card, originEl) {
+    if (!overlay) return;
+    const seq = (overlay._bandMoSeq || 0) + 1;
+    overlay._bandMoSeq = seq;
+    overlay.getAnimations().forEach((a) => a.cancel());
+    if (card) card.getAnimations().forEach((a) => a.cancel());
+    overlay._bandOrigin = originEl || null;
+    overlay.classList.remove('is-closing');
+    overlay.classList.add('open');
+    if (reduced() || !card) return;
+
+    overlay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+
+    if (originEl && originEl.isConnected) {
+      const oR = originEl.getBoundingClientRect();
+      const cR = card.getBoundingClientRect();
+      if (cR.width > 0 && cR.height > 0) {
+        const dx = ((oR.left + oR.width / 2) - (cR.left + cR.width / 2)) * 0.72;
+        const dy = ((oR.top + oR.height / 2) - (cR.top + cR.height / 2)) * 0.72;
+        card.animate([
+          { transform: `translate(${dx}px, ${dy}px) scale(.38)`, opacity: 0, offset: 0 },
+          { transform: 'translate(0, 0) scale(1.02)', opacity: 1, offset: 0.72 },
+          { transform: 'translate(0, 0) scale(1)', opacity: 1, offset: 1 },
+        ], { duration: 340, easing: EASE_SPRING });
+        return;
+      }
+    }
+    card.animate([
+      { transform: 'translateY(14px) scale(.92)', opacity: 0 },
+      { transform: 'translateY(0) scale(1)', opacity: 1 },
+    ], { duration: 260, easing: EASE_SPRING });
+  }
+
+  function morphClose(overlay, card) {
+    if (!overlay || !overlay.classList.contains('open')) return;
+    const seq = (overlay._bandMoSeq || 0) + 1;
+    overlay._bandMoSeq = seq;
+    overlay.getAnimations().forEach((a) => a.cancel());
+    if (card) card.getAnimations().forEach((a) => a.cancel());
+
+    if (reduced() || !card) {
+      overlay.classList.remove('open', 'is-closing');
+      return;
+    }
+
+    overlay.classList.add('is-closing');
+    overlay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-in', fill: 'forwards' });
+    const originEl = overlay._bandOrigin;
+    let anim;
+    if (originEl && originEl.isConnected) {
+      const oR = originEl.getBoundingClientRect();
+      const cR = card.getBoundingClientRect();
+      const dx = ((oR.left + oR.width / 2) - (cR.left + cR.width / 2)) * 0.78;
+      const dy = ((oR.top + oR.height / 2) - (cR.top + cR.height / 2)) * 0.78;
+      anim = card.animate([
+        { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+        { transform: `translate(${dx}px, ${dy}px) scale(.32)`, opacity: 0 },
+      ], { duration: 210, easing: EASE_CLOSE, fill: 'forwards' });
+    } else {
+      anim = card.animate([
+        { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+        { transform: 'translate(0, 10px) scale(.94)', opacity: 0 },
+      ], { duration: 180, easing: EASE_CLOSE, fill: 'forwards' });
+    }
+    anim.onfinish = () => {
+      if (overlay._bandMoSeq !== seq) return;
+      overlay.classList.remove('open', 'is-closing');
+      overlay.getAnimations().forEach((a) => a.cancel());
+      card.getAnimations().forEach((a) => a.cancel());
+    };
+  }
+
+  /** Tab 内容方向滑入 + 容器高度平滑插值 */
+  function slideTab(panelEl, dir, stageEl, prevHeight) {
+    if (reduced()) return;
+    if (panelEl) {
+      panelEl.getAnimations().forEach((a) => a.cancel());
+      const offset = dir >= 0 ? 16 : -16;
+      panelEl.animate([
+        { opacity: 0, transform: `translateX(${offset}px)` },
+        { opacity: 1, transform: 'translateX(0)' },
+      ], { duration: 260, easing: EASE_SPRING });
+    }
+    if (stageEl && prevHeight > 0) {
+      const nextHeight = stageEl.scrollHeight;
+      if (Math.abs(nextHeight - prevHeight) > 2) {
+        stageEl.getAnimations().forEach((a) => a.cancel());
+        stageEl.style.overflow = 'hidden';
+        const anim = stageEl.animate([
+          { height: prevHeight + 'px' },
+          { height: nextHeight + 'px' },
+        ], { duration: 300, easing: EASE_SPRING });
+        anim.onfinish = anim.oncancel = () => { stageEl.style.overflow = ''; };
+      }
+    }
+  }
+
+  /**
+   * 活动卡片 ↔ 活动详情 容器展开 / 收拢过渡（BAND.motion.containerTransition）
+   * - 进详情（ev-expand）：点击的活动板块（.ev-hero / .evrow）原地平滑展开铺开为整个活动详情容器；
+   * - 回列表（ev-collapse）：整个活动详情容器平滑收拢聚回原活动板块（同时支持「返回主页」与浏览器返回键 / bfcache / 冷加载）；
+   * - Chromium / Safari 18.2+ 走跨文档 View Transition（pageswap + pagereveal + 共享容器 band-ev-container，保比裁剪不拉伸）；
+   * - 不支持跨文档 View Transition 的浏览器自动降级为 Web Animations API 裁剪展开；
+   * - prefers-reduced-motion: reduce 全程零过渡直达。
+   */
+  const containerTransition = (() => {
+    const MORPH_KEY = 'band_ev_morph_v1';
+    const LIST_KEY = 'band_ev_list_cache_v1';
+    const VT_MAX_AGE = 15000;
+    const PREVIEW_MAX_AGE = 60000;
+    const VT_NAME = 'band-ev-container';
+    let activeNamedEl = null;
+
+    function readJSON(key) {
+      try {
+        const raw = sessionStorage.getItem(key);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) { return null; }
+    }
+    function writeJSON(key, val) {
+      try {
+        if (val == null) sessionStorage.removeItem(key);
+        else sessionStorage.setItem(key, JSON.stringify(val));
+      } catch (e) { /* 隐私模式忽略 */ }
+    }
+    function clearNamed() {
+      if (activeNamedEl) {
+        activeNamedEl.style.viewTransitionName = '';
+        if (activeNamedEl.dataset.evClamped) {
+          activeNamedEl.style.maxHeight = '';
+          activeNamedEl.style.overflow = '';
+          delete activeNamedEl.dataset.evClamped;
+        }
+        if (activeNamedEl.dataset.evBgFill) {
+          activeNamedEl.style.background = '';
+          delete activeNamedEl.dataset.evBgFill;
+        }
+        activeNamedEl = null;
+      }
+      document.querySelectorAll('[data-ev-vt-active]').forEach((el) => {
+        el.style.viewTransitionName = '';
+        if (el.dataset.evClamped) {
+          el.style.maxHeight = '';
+          el.style.overflow = '';
+          delete el.dataset.evClamped;
+        }
+        if (el.dataset.evBgFill) {
+          el.style.background = '';
+          delete el.dataset.evBgFill;
+        }
+        delete el.dataset.evVtActive;
+      });
+    }
+    function setNamed(el, { fillBg = false } = {}) {
+      clearNamed();
+      if (!el || reduced()) return;
+      el.style.viewTransitionName = VT_NAME;
+      el.dataset.evVtActive = '1';
+      if (fillBg) {
+        el.style.background = 'var(--bg)';
+        el.dataset.evBgFill = '1';
+      }
+      activeNamedEl = el;
+    }
+    function setVtDir(dir) {
+      if (dir) {
+        document.documentElement.dataset.vtDir = dir;
+        try {
+          sessionStorage.setItem('band_vt_dir', dir);
+          sessionStorage.setItem('band_vt_at', String(Date.now()));
+        } catch (e) { /* ignore */ }
+      } else {
+        delete document.documentElement.dataset.vtDir;
+      }
+    }
+    function ownerId() {
+      const me = BAND.cachedMe && BAND.cachedMe();
+      return me && me.id != null ? String(me.id) : '';
+    }
+    function packEvent(e) {
+      if (!e || e.id == null) return null;
+      return {
+        id: e.id,
+        title: e.title || '',
+        kind: e.kind || '',
+        date: e.date || '',
+        startTime: e.startTime || '',
+        endTime: e.endTime || '',
+        location: e.location || '',
+        sectionName: e.sectionName || '',
+        status: e.status || '',
+      };
+    }
+
+    function cacheEventsList(list) {
+      const uid = ownerId();
+      if (!uid || !Array.isArray(list)) return;
+      writeJSON(LIST_KEY, {
+        owner: uid,
+        at: Date.now(),
+        list: list.slice(0, 120).map(packEvent).filter(Boolean),
+      });
+    }
+
+    function peekEventsList() {
+      const cached = readJSON(LIST_KEY);
+      const uid = ownerId();
+      if (!cached || !uid || cached.owner !== uid || !Array.isArray(cached.list)) return null;
+      if (Date.now() - Number(cached.at || 0) > 10 * 60 * 1000) return null;
+      return cached.list;
+    }
+
+    function prepareExpand(cardEl, eventObj, sourceKey) {
+      if (!cardEl || !eventObj || eventObj.id == null) return;
+      const r = cardEl.getBoundingClientRect();
+      const cs = getComputedStyle(cardEl);
+      const radius = cs.borderRadius && cs.borderRadius !== '0px' ? cs.borderRadius : '16px';
+      writeJSON(MORPH_KEY, {
+        eventId: String(eventObj.id),
+        source: sourceKey || ('ev-' + eventObj.id),
+        dir: 'ev-expand',
+        scrollY: Math.max(0, window.scrollY || 0),
+        rect: { left: r.left, top: r.top, width: r.width, height: r.height, radius },
+        preview: packEvent(eventObj),
+        at: Date.now(),
+      });
+      if (!reduced()) {
+        setVtDir('ev-expand');
+        setNamed(cardEl);
+      }
+    }
+
+    function peekDetail(eventId) {
+      const st = readJSON(MORPH_KEY);
+      if (!st || st.eventId !== String(eventId)) return null;
+      if (Date.now() - Number(st.at || 0) > PREVIEW_MAX_AGE) return null;
+      return st.preview || null;
+    }
+
+    function prepareCollapse(eventId, stageEl) {
+      const prev = readJSON(MORPH_KEY);
+      const source = (prev && prev.eventId === String(eventId) && prev.source)
+        ? prev.source
+        : ('ev-' + eventId);
+      writeJSON(MORPH_KEY, {
+        eventId: String(eventId),
+        source,
+        dir: 'ev-collapse',
+        scrollY: prev && Number.isFinite(prev.scrollY) ? prev.scrollY : 0,
+        rect: prev && prev.rect ? prev.rect : null,
+        preview: prev && prev.preview ? prev.preview : null,
+        at: Date.now(),
+      });
+      if (!reduced() && stageEl) {
+        // 长考勤表页面可能高达 2000px+：收拢快照前夹紧到当前可视高度，保证四边从第一帧就在屏内同步收拢回卡片
+        const sr = stageEl.getBoundingClientRect();
+        const visH = Math.max(360, Math.round(window.innerHeight - Math.max(0, sr.top) - 16));
+        if (stageEl.scrollHeight > visH + 80) {
+          stageEl.style.maxHeight = visH + 'px';
+          stageEl.style.overflow = 'hidden';
+          stageEl.dataset.evClamped = '1';
+        }
+        setVtDir('ev-collapse');
+        setNamed(stageEl, { fillBg: true });
+      }
+    }
+
+    function runExpandFallback(stageEl, rect) {
+      if (!stageEl || !rect || reduced() || typeof stageEl.animate !== 'function') return;
+      const sr = stageEl.getBoundingClientRect();
+      if (sr.width <= 0 || sr.height <= 0) return;
+      const top = Math.max(0, rect.top - sr.top);
+      const left = Math.max(0, rect.left - sr.left);
+      const right = Math.max(0, sr.right - (rect.left + rect.width));
+      const bottom = Math.max(0, sr.bottom - (rect.top + rect.height));
+      const radius = rect.radius || '16px';
+      const dy = Math.max(-40, Math.min(40, (rect.top - sr.top) * 0.22));
+      stageEl.getAnimations().forEach((a) => a.cancel());
+      stageEl.animate([
+        {
+          clipPath: `inset(${top}px ${right}px ${bottom}px ${left}px round ${radius})`,
+          transform: `translateY(${dy}px) scale(.985)`,
+          opacity: 0.72,
+        },
+        {
+          clipPath: 'inset(0px 0px 0px 0px round 0px)',
+          transform: 'translateY(0) scale(1)',
+          opacity: 1,
+        },
+      ], { duration: 400, easing: EASE_SPRING });
+    }
+
+    function attachDetail(eventId, stageEl) {
+      if (!stageEl || stageEl._bandEvDetailWired) return;
+      stageEl._bandEvDetailWired = true;
+      const idStr = String(eventId || '');
+      const st = readJSON(MORPH_KEY);
+      const isExpand = !!(st && st.dir === 'ev-expand' && st.eventId === idStr && Date.now() - Number(st.at || 0) < VT_MAX_AGE);
+
+      if (isExpand && !reduced()) {
+        // 展开目标（.main）也夹紧到首屏高度并补实底，从原卡片丝滑铺满整页后无缝融入
+        const visH = Math.max(360, window.innerHeight);
+        if (stageEl.scrollHeight > visH + 80) {
+          stageEl.style.maxHeight = visH + 'px';
+          stageEl.style.overflow = 'hidden';
+          stageEl.dataset.evClamped = '1';
+        }
+        setVtDir('ev-expand');
+        setNamed(stageEl, { fillBg: true });
+        if ('onpagereveal' in window) {
+          // ⚠️ 绝不用 rAF 抢跑清理：Chromium 中内联脚本里的 rAF 可能早于 pagereveal，会提前把 viewTransitionName 清掉导致过渡失效
+          window.addEventListener('pagereveal', (e) => {
+            if (e && e.viewTransition) {
+              e.viewTransition.finished.finally(() => {
+                clearNamed();
+                setVtDir('');
+              });
+            } else {
+              clearNamed();
+              setVtDir('');
+              runExpandFallback(stageEl, st.rect);
+            }
+          }, { once: true });
+        } else {
+          // 不支持 pagereveal 的浏览器（如 Firefox）：首帧降级走 WAAPI 容器展开
+          requestAnimationFrame(() => {
+            clearNamed();
+            setVtDir('');
+            runExpandFallback(stageEl, st.rect);
+          });
+        }
+      }
+
+      // 离开详情页返回主页（无论是点「返回主页」还是浏览器后退键 / 侧滑返回）
+      window.addEventListener('pageswap', (e) => {
+        const destUrl = e && e.activation && e.activation.entry && e.activation.entry.url;
+        const goingEvents = destUrl ? new URL(destUrl, location.origin).pathname === '/events.html' : false;
+        if (!goingEvents && document.documentElement.dataset.vtDir !== 'ev-collapse') return;
+        if (reduced()) return;
+        prepareCollapse(idStr, stageEl);
+        if (e && e.viewTransition) {
+          e.viewTransition.finished.finally(() => {
+            clearNamed();
+            setVtDir('');
+          });
+        }
+      });
+    }
+
+    function findTargetCard(st) {
+      if (!st) return null;
+      if (st.source === 'hero') {
+        const hero = document.getElementById('hero-go');
+        if (hero && hero.hasAttribute('href') && hero.offsetParent !== null) return hero;
+      }
+      if (st.source) {
+        const bySource = document.querySelector(`[data-ev-morph="${CSS.escape(st.source)}"]`);
+        if (bySource && bySource.offsetParent !== null) return bySource;
+      }
+      if (st.eventId) {
+        const byId = document.querySelector(`.evrow[data-ev-id="${CSS.escape(st.eventId)}"]`);
+        if (byId && byId.offsetParent !== null) return byId;
+        const hero = document.getElementById('hero-go');
+        if (hero && hero.dataset.evId === st.eventId && hero.offsetParent !== null) return hero;
+      }
+      return null;
+    }
+
+    function isInViewport(el) {
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      return r.height > 0 && r.width > 0 && r.bottom > -48 && r.top < (window.innerHeight + 48);
+    }
+
+    function attachList() {
+      if (window._bandEvListWired) return;
+      window._bandEvListWired = true;
+
+      // 冷加载回主页时，先同步恢复离开时的滚动位置再挂载目标卡片名，确保屏下列表行也能命中 pagereveal
+      const armCollapseTarget = (syncScroll) => {
+        const st = readJSON(MORPH_KEY);
+        if (!st || st.dir !== 'ev-collapse' || Date.now() - Number(st.at || 0) > VT_MAX_AGE) return null;
+        if (reduced()) { writeJSON(MORPH_KEY, null); return null; }
+        if (syncScroll && Number.isFinite(st.scrollY) && st.scrollY > 0 && window.scrollY === 0) {
+          window.scrollTo({ top: st.scrollY, behavior: 'instant' });
+        }
+        const card = findTargetCard(st);
+        if (card && isInViewport(card)) {
+          setVtDir('ev-collapse');
+          setNamed(card);
+          return card;
+        }
+        return null;
+      };
+
+      armCollapseTarget(true);
+
+      window.addEventListener('pagereveal', (e) => {
+        const fromUrl = e && e.activation && e.activation.from && e.activation.from.url;
+        const fromDetail = fromUrl ? new URL(fromUrl, location.origin).pathname === '/event-detail.html' : false;
+        const st = readJSON(MORPH_KEY);
+        const isCollapse = (st && st.dir === 'ev-collapse' && Date.now() - Number(st.at || 0) < VT_MAX_AGE) || fromDetail;
+        if (!isCollapse) {
+          clearNamed();
+          return;
+        }
+        // 每次 pagereveal 重新校准目标卡片（bfcache 恢复时也用最新的 ev-collapse 覆盖离开前的 ev-expand）
+        const card = armCollapseTarget(false);
+        if (e && e.viewTransition && card) {
+          e.viewTransition.finished.finally(() => {
+            clearNamed();
+            setVtDir('');
+            writeJSON(MORPH_KEY, null);
+          });
+        } else {
+          clearNamed();
+          setVtDir('');
+          writeJSON(MORPH_KEY, null);
+        }
+      });
+
+      window.addEventListener('pageswap', (e) => {
+        if (e && e.viewTransition && activeNamedEl) {
+          e.viewTransition.finished.finally(() => {
+            clearNamed();
+            setVtDir('');
+          });
+        }
+      });
+    }
+
+    return {
+      cacheEventsList,
+      peekEventsList,
+      prepareExpand,
+      prepareCollapse,
+      peekDetail,
+      attachDetail,
+      attachList,
+      clearNamed,
+    };
+  })();
+
+  BAND.motion = {
+    reduced,
+    flip,
+    filterSwap,
+    segSlider: syncSegSlider,
+    syncSegSlider,
+    fold: toggleFold,
+    toggleFold,
+    morphOpen,
+    morphClose,
+    slideTab,
+    containerTransition,
+  };
+})();
+
+/* ============================================================
+   全站弹窗草稿自动暂存（BAND.modalDraft）
+   防止在弹窗中填写内容时误触遮罩 / Esc / 取消导致文字丢失：
+   - 覆盖所有 .pc-mo 与 Bootstrap .modal 表单弹窗
+   - 按「页面路径 + 弹窗 id + 弹窗标题上下文」隔离存在 sessionStorage，新建与编辑不同条目绝不互串
+   - 密码框 / 文件框绝不存储；提交成功（写请求返回 code=0 或 form reset）自动清空草稿
+   ============================================================ */
+(() => {
+  const PREFIX = 'band_modal_draft:';
+  let restoring = false;
+
+  function findModal(el) {
+    if (!el || !el.closest) return null;
+    const m = el.closest('.pc-mo, .modal');
+    if (!m || !m.id || m.id === 'band-confirm-modal') return null;
+    return m;
+  }
+
+  function modalContext(modal) {
+    const h = modal.querySelector('#mo-title, .modal-title, .pc-mocard > h2, .pc-mocard > h3, h2, h3, h5');
+    const txt = h ? (h.textContent || '').trim().slice(0, 48) : '';
+    return txt || modal.getAttribute('aria-label') || 'default';
+  }
+
+  function storageKey(modal) {
+    return PREFIX + location.pathname + ':' + modal.id + ':' + modalContext(modal);
+  }
+
+  function collectFields(modal) {
+    return [...modal.querySelectorAll('input, textarea, select')].filter((el) => {
+      if (el.disabled || el.readOnly) return false;
+      if (el.tagName === 'INPUT') {
+        const t = (el.type || 'text').toLowerCase();
+        if (['password', 'file', 'hidden', 'submit', 'button', 'reset', 'image'].includes(t)) return false;
+      }
+      return !!(el.id || el.name);
+    });
+  }
+
+  function fieldKey(el) {
+    if (el.tagName === 'INPUT' && (el.type === 'radio' || el.type === 'checkbox') && el.name && !el.id) {
+      return el.name + '::' + el.value;
+    }
+    return el.id ? ('#' + el.id) : ('@' + el.name);
+  }
+
+  function saveDraft(modal) {
+    if (!modal || restoring) return;
+    const fields = collectFields(modal);
+    if (!fields.length) return;
+    const data = {};
+    let hasContent = false;
+    for (const el of fields) {
+      const k = fieldKey(el);
+      if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) {
+        data[k] = { kind: el.type, checked: !!el.checked };
+        if (el.checked) hasContent = true;
+      } else {
+        const val = el.value == null ? '' : String(el.value);
+        data[k] = { kind: 'val', value: val };
+        if (val.trim()) hasContent = true;
+      }
+    }
+    const key = storageKey(modal);
+    try {
+      if (hasContent) sessionStorage.setItem(key, JSON.stringify({ t: Date.now(), data }));
+      else sessionStorage.removeItem(key);
+    } catch (_) { /* sessionStorage 不可用或配额满：静默降级 */ }
+  }
+
+  function clearDraft(modal) {
+    if (!modal) return;
+    try { sessionStorage.removeItem(storageKey(modal)); } catch (_) {}
+  }
+
+  function clearActive() {
+    document.querySelectorAll('.pc-mo.open, .modal.show').forEach((m) => clearDraft(m));
+  }
+
+  function clearAll() {
+    try {
+      const toDel = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith(PREFIX)) toDel.push(k);
+      }
+      toDel.forEach((k) => sessionStorage.removeItem(k));
+    } catch (_) {}
+  }
+
+  function restoreDraft(modal) {
+    if (!modal) return;
+    const key = storageKey(modal);
+    let raw = null;
+    try { raw = sessionStorage.getItem(key); } catch (_) { return; }
+    if (!raw) return;
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch (_) { clearDraft(modal); return; }
+    const data = parsed && parsed.data;
+    if (!data || typeof data !== 'object') return;
+
+    const fields = collectFields(modal);
+    let changed = false;
+    restoring = true;
+    try {
+      for (const el of fields) {
+        const entry = data[fieldKey(el)];
+        if (!entry) continue;
+        if (entry.kind === 'checkbox' || entry.kind === 'radio') {
+          if (el.checked !== !!entry.checked) {
+            el.checked = !!entry.checked;
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            changed = true;
+          }
+        } else if (entry.kind === 'val') {
+          const v = String(entry.value == null ? '' : entry.value);
+          if (el.tagName === 'SELECT') {
+            const exists = [...el.options].some((o) => o.value === v);
+            if (exists && el.value !== v) {
+              el.value = v;
+              el.dispatchEvent(new Event('change', { bubbles: true }));
+              changed = true;
+            }
+          } else if (el.value !== v) {
+            el.value = v;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            changed = true;
+          }
+        }
+      }
+    } finally {
+      restoring = false;
+    }
+    if (changed && BAND.toast) BAND.toast('已恢复上次未提交的草稿');
+  }
+
+  function scheduleRestore(modal) {
+    if (!modal || !collectFields(modal).length) return;
+    // 等页面脚本在同一帧内的同步表单初始化完成后再恢复，避免被覆盖
+    requestAnimationFrame(() => {
+      if (modal.classList.contains('open') || modal.classList.contains('show')) {
+        restoreDraft(modal);
+      }
+    });
+  }
+
+  function init() {
+    if (init._done) return;
+    init._done = true;
+
+    const onEdit = (e) => {
+      if (restoring) return;
+      const modal = findModal(e.target);
+      if (modal) saveDraft(modal);
+    };
+    document.addEventListener('input', onEdit, true);
+    document.addEventListener('change', onEdit, true);
+    document.addEventListener('reset', (e) => {
+      const modal = findModal(e.target);
+      if (modal) clearDraft(modal);
+    }, true);
+
+    // Bootstrap .modal 打开事件
+    document.addEventListener('shown.bs.modal', (e) => {
+      const modal = findModal(e.target);
+      if (modal) scheduleRestore(modal);
+    });
+
+    // 自定义 .pc-mo 通过 .open 类显隐：用 MutationObserver 捕获所有打开动作
+    const observeModals = () => {
+      document.querySelectorAll('.pc-mo').forEach((mo) => {
+        if (mo._bandDraftObs) return;
+        mo._bandDraftObs = true;
+        let wasOpen = mo.classList.contains('open');
+        const obs = new MutationObserver(() => {
+          const isOpen = mo.classList.contains('open');
+          if (isOpen && !wasOpen) scheduleRestore(mo);
+          wasOpen = isOpen;
+        });
+        obs.observe(mo, { attributes: true, attributeFilter: ['class'] });
+      });
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', observeModals, { once: true });
+    } else {
+      observeModals();
+    }
+  }
+
+  BAND.modalDraft = { init, save: saveDraft, restore: restoreDraft, clear: clearDraft, clearActive, clearAll };
+  init();
 })();

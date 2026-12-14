@@ -248,10 +248,15 @@ Object.assign(BAND, {
     }
     const back = document.querySelector('.hpanel-back');
     if (back) back.remove();
-    panel.remove();
     document.removeEventListener('keydown', this._panelKey);
     const bell = document.querySelector('.hact-bell');
     if (bell) bell.setAttribute('aria-expanded', 'false');
+    if (this.motion && !this.motion.reduced() && !panel.classList.contains('is-closing')) {
+      panel.classList.add('is-closing');
+      setTimeout(() => panel.remove(), 145);
+    } else {
+      panel.remove();
+    }
     return true;
   },
 

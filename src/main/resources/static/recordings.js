@@ -49,8 +49,10 @@ let includeSpeed = true;   // 「写入名称」独立开关（只控制速度�
 let speedManual = false;   // 速度注记被人工改过 ⇒ 录音快照不再覆盖
 let recBpms = [];          // 本条页面录音真正录下的 BPM 序列（连续去重；暂停中不记）
 
-const ICON_PLAY  = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2v13.6a1 1 0 0 0 1.52.85l11-6.8a1 1 0 0 0 0-1.7l-11-6.8A1 1 0 0 0 8 5.2Z"/></svg>';
-const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="4" height="14" rx="1.2"/><rect x="13" y="5" width="4" height="14" rx="1.2"/></svg>';
+const ICON_PLAY    = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2v13.6a1 1 0 0 0 1.52.85l11-6.8a1 1 0 0 0 0-1.7l-11-6.8A1 1 0 0 0 8 5.2Z"/></svg>';
+const ICON_PAUSE   = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="4" height="14" rx="1.2"/><rect x="13" y="5" width="4" height="14" rx="1.2"/></svg>';
+const ICON_COMMENT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H6l-3 2 1-4.5A8 8 0 1 1 21 12Z"/></svg>';
+const ICON_TRASH   = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg>';
 
 function escHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g,
@@ -168,6 +170,13 @@ function wirePlaybackRate(audio, wrapEl) {
           pop.hidden = false;
           btn.setAttribute('aria-expanded', 'true');
           openRatePop = { wrap: wrapEl, btn, pop };
+          if (!(BAND.motion && BAND.motion.reduced()) && pop.animate) {
+            pop.getAnimations().forEach((a) => a.cancel());
+            pop.animate([
+              { opacity: 0, transform: 'translateY(4px) scale(.88)' },
+              { opacity: 1, transform: 'translateY(0) scale(1)' },
+            ], { duration: 180, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+          }
         }
       });
       pop.addEventListener('click', (e) => {
@@ -542,12 +551,21 @@ async function load() {
   manageChip.hidden = !canManage();
   if (view == null) view = canManage() ? 'manage' : 'mine';
   if (view === 'manage' && !canManage()) view = 'mine';
+  const prevView = document.body.dataset.rcview;
   document.body.dataset.rcview = view;
   qsa('#rc-view .fchip').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.view === view));
   });
-  byId('mine-pane').hidden = view !== 'mine';
-  byId('manage-pane').hidden = view !== 'manage';
+  const minePane = byId('mine-pane');
+  const managePane = byId('manage-pane');
+  minePane.hidden = view !== 'mine';
+  managePane.hidden = view !== 'manage';
+  if (BAND.motion) {
+    requestAnimationFrame(() => BAND.motion.segSlider(byId('rc-view'), '.fchip[aria-pressed="true"]'));
+    if (prevView && prevView !== view) {
+      BAND.motion.slideTab(view === 'mine' ? minePane : managePane, view === 'manage' ? 1 : -1);
+    }
+  }
 
   if (!honorary) await refreshAssignments();
 
@@ -664,8 +682,11 @@ function pauseAudioIn(box) {
 
 function setWeekOpen(w, open) {
   if (!w || !w.body) return;
-  w.body.hidden = !open;
-  w.btn.setAttribute('aria-expanded', String(open));
+  if (BAND.motion) BAND.motion.fold(w.body, open, { trigger: w.btn });
+  else {
+    w.body.hidden = !open;
+    w.btn.setAttribute('aria-expanded', String(open));
+  }
   if (open) openMineWeeks.add(w.key);
   else { openMineWeeks.delete(w.key); pauseAudioIn(w.body); }
 }
@@ -850,41 +871,44 @@ function card(r, opts = {}) {
     r.durationSec ? Math.round(r.durationSec) + ' 秒' : null,
     BAND.sizeText(r.sizeBytes), BAND.stamp(r.uploadedAt)]).filter(Boolean);
 
-  // #256：标题 / 元信息在上、轻操作靠右；播放区另起一行（播放钮 + 声波 + 独立进度 + 时间）。
+  // 新版紧凑卡片：去套娃框、紧凑声波、点评默认展示在底部，点「写点评」才展开输入框。
   el.innerHTML =
-    `<div class="rc-rec-head">
-       <div class="rc-body">
-         <div class="rc-title"><b></b></div>
-         <div class="rc-meta"></div>
-         <div class="rc-tags"></div>
-       </div>
-       <div class="rc-ops">
-         <button class="rc-opt rc-tp" type="button" aria-expanded="false"></button>
-         <button class="rc-opt rc-del" type="button">删除</button>
-       </div>
-     </div>
-     <div class="rc-player">
-       <button class="rc-play" type="button" aria-pressed="false" aria-label="播放"></button>
-       <div class="rc-stage">
-         <div class="rc-wave" aria-hidden="true" style="pointer-events:none"></div>
-         <div class="rc-seek-wrap">
-           <span class="rc-float" aria-hidden="true">0:00</span>
-           <div class="rc-seek">
-             <span class="rc-bar"><i class="rc-fill"></i></span>
-             <input class="rc-range" type="range" min="0" max="0" step="0.01" value="0" aria-label="播放进度" disabled>
-           </div>
+    `<div class="rc-rec-main">
+       <div class="rc-rec-head">
+         <div class="rc-body">
+           <div class="rc-title"><b></b><span class="rc-tags"></span></div>
+           <div class="rc-meta"></div>
          </div>
-         <div class="rc-time">
-           <span class="rc-cur">0:00</span>
-           <div class="rc-rate-wrap">
-             <button class="rc-rate-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="播放倍速：1x">1x</button>
-             <div class="rc-rate-pop" role="menu" aria-label="选择播放倍速" hidden>
-               <button class="rc-rate-opt" type="button" role="menuitemradio" data-rate="0.5" aria-checked="false">0.5x</button>
-               <button class="rc-rate-opt" type="button" role="menuitemradio" data-rate="1" aria-checked="true">1x</button>
-               <button class="rc-rate-opt" type="button" role="menuitemradio" data-rate="2" aria-checked="false">2x</button>
+         <div class="rc-ops">
+           <button class="rc-opt rc-tp" type="button" aria-expanded="false">${ICON_COMMENT}<span>写点评</span></button>
+           <button class="rc-opt rc-del" type="button" aria-label="删除录音" title="删除">${ICON_TRASH}</button>
+         </div>
+       </div>
+       <div class="rc-player">
+         <button class="rc-play" type="button" aria-pressed="false" aria-label="播放"></button>
+         <div class="rc-stage">
+           <div class="rc-wave" aria-hidden="true" style="pointer-events:none"></div>
+           <div class="rc-seek-wrap">
+             <span class="rc-float" aria-hidden="true">0:00</span>
+             <div class="rc-seek">
+               <span class="rc-bar"><i class="rc-fill"></i></span>
+               <input class="rc-range" type="range" min="0" max="0" step="0.01" value="0" aria-label="播放进度" disabled>
              </div>
            </div>
-           <span class="rc-total"></span>
+           <div class="rc-time">
+             <span class="rc-cur">0:00</span>
+             <span class="rc-time-right">
+               <span class="rc-rate-wrap">
+                 <button class="rc-rate-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="播放倍速：1x">1x</button>
+                 <span class="rc-rate-pop" role="menu" aria-label="选择播放倍速" hidden>
+                   <button class="rc-rate-opt" type="button" role="menuitemradio" data-rate="0.5" aria-checked="false">0.5x</button>
+                   <button class="rc-rate-opt" type="button" role="menuitemradio" data-rate="1" aria-checked="true">1x</button>
+                   <button class="rc-rate-opt" type="button" role="menuitemradio" data-rate="2" aria-checked="false">2x</button>
+                 </span>
+               </span>
+               <span class="rc-total"></span>
+             </span>
+           </div>
          </div>
        </div>
      </div>
@@ -894,7 +918,6 @@ function card(r, opts = {}) {
   if (opts.tag) el.querySelector('.rc-tags').innerHTML = opts.tag;
   else el.querySelector('.rc-tags').remove();
   const tpBtn = el.querySelector('.rc-tp');
-  tpBtn.textContent = `点评（${r.commentCount}）`;
   const play = el.querySelector('.rc-play');
   play.innerHTML = ICON_PLAY;
 
@@ -982,7 +1005,7 @@ function card(r, opts = {}) {
     }
   });
 
-  tpBtn.addEventListener('click', () => toggleThread(r, el, tpBtn));
+  setupCardComments(r, el, tpBtn);
 
   // 删除按钮只在"我可能就是有权限的人"时显示；真权限由服务端判（403 会 toast）。
   // ⚠️ **团长 / 指挥不在名单里**：他们能"听全部"但**不能删任何人的录音**（docs/02 §2.3 矩阵 + docs/08 §8.3，
@@ -994,14 +1017,25 @@ function card(r, opts = {}) {
     await BAND.must(`/api/recordings/${r.id}`, { method: 'DELETE' });
     dropCache(r.fileId);   // 删除即回收这条的 blob URL，别等 LRU 淘汰
     BAND.toast('已删除', 'success');
-    if (opts.onChanged) opts.onChanged();
-    else if (view === 'mine') {
-      // #263：删除后更新该周的已加载数；空周移除并定位到相邻有效内容
-      const wk = weekOf(r.uploadedAt);
-      loadMine({ reset: true, focusWeek: wk ? wk.key : null }).catch(() => {});
+    const finishDelete = () => {
+      if (opts.onChanged) opts.onChanged();
+      else if (view === 'mine') {
+        // #263：删除后更新该周的已加载数；空周移除并定位到相邻有效内容
+        const wk = weekOf(r.uploadedAt);
+        loadMine({ reset: true, focusWeek: wk ? wk.key : null }).catch(() => {});
+      } else {
+        mineStale = true;          // 管理视图删的可能是本人录音：切回「我的录音」要重建
+        load().catch(() => {});
+      }
+    };
+    if (!(BAND.motion && BAND.motion.reduced()) && el.animate) {
+      const anim = el.animate([
+        { opacity: 1, transform: 'scale(1)' },
+        { opacity: 0, transform: 'scale(.96)' },
+      ], { duration: 170, easing: 'cubic-bezier(.32, .72, 0, 1)', fill: 'forwards' });
+      anim.onfinish = anim.oncancel = finishDelete;
     } else {
-      mineStale = true;          // 管理视图删的可能是本人录音：切回「我的录音」要重建
-      load().catch(() => {});
+      finishDelete();
     }
   });
   attachPlayerSize(el);
@@ -1368,15 +1402,22 @@ function renderManage() {
   sweepWaveRecords();
 }
 
-function openAssignPanel(open) {
-  byId('as-panel').hidden = !open;
-  byId('as-open').setAttribute('aria-expanded', String(open));
+function openAssignPanel(open, originEl) {
+  const panel = byId('as-panel');
+  const btn = byId('as-open');
+  const cardEl = panel ? panel.querySelector('.pc-mocard') : null;
+  if (btn) btn.setAttribute('aria-expanded', String(!!open));
   if (open) {
+    if (BAND.motion) BAND.motion.morphOpen(panel, cardEl, originEl || btn);
+    else panel.classList.add('open');
     fillAssignSection();
     fillAssignPiece();
     byId('as-title').value = '';
     byId('as-piece').value = '';
     byId('as-sec').focus();
+  } else {
+    if (BAND.motion) BAND.motion.morphClose(panel, cardEl);
+    else panel.classList.remove('open');
   }
 }
 
@@ -1711,11 +1752,17 @@ function renderWeekCard() {
 byId('week-expand')?.addEventListener('click', () => {
   weekExpanded = true;
   renderWeekCard();
+  if (BAND.motion) BAND.motion.fold(byId('week-body'), true);
   byId('week-collapse')?.focus({ preventScroll: true });
 });
 byId('week-collapse')?.addEventListener('click', () => {
   weekExpanded = false;
-  renderWeekCard();
+  const body = byId('week-body');
+  if (BAND.motion && body) {
+    BAND.motion.fold(body, false, { onDone: () => renderWeekCard() });
+  } else {
+    renderWeekCard();
+  }
   byId('week-expand')?.focus({ preventScroll: true });
 });
 
@@ -2027,51 +2074,201 @@ byId('u-piece').addEventListener('change', () => {
   saveActiveDraft();
 });
 
-/* ---- 点评线（就地展开，平铺按时间，不做父子嵌套 —— docs/08 §8.4） ---- */
-async function drawComments(r, box) {
-  const d = await BAND.must(`/api/recordings/${r.id}`);
-  box.innerHTML = '';
-  if (d.comments.length) {
-    for (const c of d.comments) {
-      const div = document.createElement('div');
-      div.className = 'rc-th-item';
-      const av = document.createElement('span');
-      av.className = 'rc-th-av';
-      av.setAttribute('aria-hidden', 'true');
-      av.textContent = (c.authorName || '?').slice(0, 1);
-      const body = document.createElement('div');
-      body.className = 'rc-th-body';
-      const who = document.createElement('span'); who.className = 'rc-th-who'; who.textContent = c.authorName;
-      const tx = document.createElement('span'); tx.className = 'rc-th-tx'; tx.textContent = c.content;
-      body.append(who, tx);
-      div.append(av, body);
-      box.appendChild(div);
-    }
-  } else {
-    const none = document.createElement('div');
-    none.className = 'rc-th-none'; none.textContent = '还没有点评，来写第一条反馈吧';
-    box.appendChild(none);
+/* ---- 点评线（已有评论默认显示在录音底部；写点评按钮控制输入框，配合 BAND.motion 动效） ---- */
+const COMMENT_VISIBLE_DEFAULT = 2;
+
+function buildCommentItem(c) {
+  const div = document.createElement('div');
+  div.className = 'rc-th-item';
+  const av = document.createElement('span');
+  av.className = 'rc-th-av';
+  av.setAttribute('aria-hidden', 'true');
+  av.textContent = (c.authorName || '?').slice(0, 1);
+  const body = document.createElement('div');
+  body.className = 'rc-th-body';
+  const who = document.createElement('span');
+  who.className = 'rc-th-who';
+  who.textContent = c.authorName || '';
+  const tx = document.createElement('span');
+  tx.className = 'rc-th-tx';
+  tx.textContent = c.content || '';
+  body.append(who, tx);
+  if (c.createdAt) {
+    const at = document.createElement('span');
+    at.className = 'rc-th-at';
+    at.textContent = BAND.stamp(c.createdAt);
+    body.append(at);
   }
-  const ip = document.createElement('div');
-  ip.className = 'rc-th-in';
+  div.append(av, body);
+  return div;
+}
+
+function setupCardComments(r, el, tpBtn) {
+  const box = el.querySelector('.rc-thread');
+  if (!box) return;
+  const comments = Array.isArray(r.comments) ? r.comments.slice() : [];
+  let expandedAll = false;
+  let composerOpen = false;
+
+  const threadInner = document.createElement('div');
+  threadInner.className = 'rc-thread-inner';
+
+  const olderWrap = document.createElement('div');
+  olderWrap.className = 'rc-th-older';
+  olderWrap.hidden = true;
+  const olderInner = document.createElement('div');
+  olderInner.className = 'rc-th-older-inner';
+  olderWrap.appendChild(olderInner);
+
+  const listWrap = document.createElement('div');
+  listWrap.className = 'rc-th-list';
+
+  const moreBtn = document.createElement('button');
+  moreBtn.type = 'button';
+  moreBtn.className = 'rc-th-more';
+  moreBtn.setAttribute('aria-expanded', 'false');
+  moreBtn.hidden = true;
+
+  const composer = document.createElement('div');
+  composer.className = 'rc-th-in';
+  composer.hidden = true;
+  const composerInner = document.createElement('div');
+  composerInner.className = 'rc-th-in-inner';
   const input = document.createElement('input');
   input.maxLength = 200;
-  input.placeholder = '写一条点评（能听到这段录音的人都能看到）';
-  input.setAttribute('aria-label', '点评');
+  input.placeholder = '写一条点评…';
+  input.setAttribute('aria-label', '写点评');
   const send = document.createElement('button');
-  send.className = 'rc-btn rc-btn-primary rc-btn-sm';
+  send.className = 'rc-btn rc-btn-primary rc-btn-sm rc-th-send';
   send.type = 'button';
   send.textContent = '发送';
+  send.setAttribute('data-band-ripple', '');
+  composerInner.append(input, send);
+  composer.appendChild(composerInner);
+
+  threadInner.append(olderWrap, listWrap, moreBtn, composer);
+  box.appendChild(threadInner);
+
+  const paintLists = (animateLastId) => {
+    const total = comments.length;
+    const split = total > COMMENT_VISIBLE_DEFAULT ? total - COMMENT_VISIBLE_DEFAULT : 0;
+    const older = split > 0 ? comments.slice(0, split) : [];
+    const recent = split > 0 ? comments.slice(split) : comments;
+
+    olderInner.innerHTML = '';
+    for (const c of older) olderInner.appendChild(buildCommentItem(c));
+    listWrap.innerHTML = '';
+    let newestEl = null;
+    for (const c of recent) {
+      const node = buildCommentItem(c);
+      if (animateLastId != null && c.id === animateLastId) newestEl = node;
+      listWrap.appendChild(node);
+    }
+
+    if (older.length > 0) {
+      moreBtn.hidden = false;
+      moreBtn.setAttribute('aria-expanded', String(expandedAll));
+      moreBtn.textContent = expandedAll ? '收起更早点评 ▴' : `查看全部 ${total} 条点评 ▾`;
+      if (!expandedAll) olderWrap.hidden = true;
+    } else {
+      moreBtn.hidden = true;
+      olderWrap.hidden = true;
+      expandedAll = false;
+    }
+
+    box.classList.toggle('has-comments', total > 0);
+    if (total > 0 || composerOpen) box.hidden = false;
+    else box.hidden = true;
+
+    if (newestEl && !(BAND.motion && BAND.motion.reduced()) && newestEl.animate) {
+      newestEl.animate([
+        { opacity: 0, transform: 'translateY(6px)' },
+        { opacity: 1, transform: 'translateY(0)' },
+      ], { duration: 260, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+    }
+  };
+
+  moreBtn.addEventListener('click', () => {
+    expandedAll = !expandedAll;
+    moreBtn.textContent = expandedAll ? '收起更早点评 ▴' : `查看全部 ${comments.length} 条点评 ▾`;
+    if (BAND.motion) {
+      BAND.motion.toggleFold(olderWrap, expandedAll, { trigger: moreBtn });
+    } else {
+      olderWrap.hidden = !expandedAll;
+      moreBtn.setAttribute('aria-expanded', String(expandedAll));
+    }
+  });
+
+  const setComposerOpen = (open) => {
+    composerOpen = open;
+    tpBtn.classList.toggle('on', open);
+    tpBtn.setAttribute('aria-expanded', String(open));
+    const hasCm = comments.length > 0;
+    if (open) {
+      if (hasCm) {
+        box.hidden = false;
+        if (BAND.motion) {
+          BAND.motion.toggleFold(composer, true, {
+            trigger: tpBtn,
+            onDone: () => { if (composerOpen && input.isConnected) input.focus({ preventScroll: true }); },
+          });
+        } else {
+          composer.hidden = false;
+          input.focus({ preventScroll: true });
+        }
+      } else {
+        composer.hidden = false;
+        if (BAND.motion) {
+          BAND.motion.toggleFold(box, true, {
+            trigger: tpBtn,
+            onDone: () => { if (composerOpen && input.isConnected) input.focus({ preventScroll: true }); },
+          });
+        } else {
+          box.hidden = false;
+          input.focus({ preventScroll: true });
+        }
+      }
+    } else {
+      if (hasCm) {
+        if (BAND.motion) BAND.motion.toggleFold(composer, false, { trigger: tpBtn });
+        else composer.hidden = true;
+      } else {
+        if (BAND.motion) {
+          BAND.motion.toggleFold(box, false, {
+            trigger: tpBtn,
+            onDone: () => { if (!composerOpen) composer.hidden = true; },
+          });
+        } else {
+          box.hidden = true;
+          composer.hidden = true;
+        }
+      }
+    }
+  };
+
+  tpBtn.addEventListener('click', () => setComposerOpen(!composerOpen));
+
   const submitComment = async () => {
     const v = input.value.trim();
     if (!v) return;
     send.disabled = true;
     try {
-      await BAND.must(`/api/recordings/${r.id}/comments`, { method: 'POST', body: { content: v } });
+      const created = await BAND.must(`/api/recordings/${r.id}/comments`, {
+        method: 'POST',
+        body: { content: v },
+      });
       input.value = '';
-      await drawComments(r, box);
-      const cardEl = box.closest('.rc-rec');
-      if (cardEl) cardEl.querySelector('.rc-tp').textContent = `点评（${box.querySelectorAll('.rc-th-item').length}）`;
+      if (created && created.id != null) {
+        comments.push(created);
+      } else {
+        const d = await BAND.must(`/api/recordings/${r.id}`);
+        comments.splice(0, comments.length, ...(d.comments || []));
+      }
+      r.comments = comments.slice();
+      r.commentCount = comments.length;
+      const last = comments[comments.length - 1];
+      paintLists(last ? last.id : null);
+      setComposerOpen(false);
     } finally {
       send.disabled = false;
     }
@@ -2079,21 +2276,21 @@ async function drawComments(r, box) {
   send.addEventListener('click', submitComment);
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submitComment(); }
+    else if (e.key === 'Escape' && composerOpen) { e.preventDefault(); setComposerOpen(false); tpBtn.focus({ preventScroll: true }); }
   });
-  ip.append(input, send);
-  box.appendChild(ip);
-}
 
-function toggleThread(r, el, btn) {
-  const box = el.querySelector('.rc-thread');
-  const open = !box.hidden;                       // 同一时刻只展开一条
-  qsa('.rc-thread').forEach((b) => { b.hidden = true; });
-  qsa('.rc-tp').forEach((b) => { b.setAttribute('aria-expanded', 'false'); b.classList.remove('on'); });
-  if (!open) {
-    box.hidden = false;
-    btn.setAttribute('aria-expanded', 'true');
-    btn.classList.add('on');
-    drawComments(r, box);
+  paintLists(null);
+
+  // 兼容兜底：若旧缓存/接口仅给了 commentCount > 0 而未给 comments，异步补拉一次
+  if (!comments.length && r.commentCount > 0) {
+    BAND.must(`/api/recordings/${r.id}`).then((d) => {
+      if (!el.isConnected || !d || !Array.isArray(d.comments) || !d.comments.length) return;
+      comments.splice(0, comments.length, ...d.comments);
+      r.comments = comments.slice();
+      const wasHidden = box.hidden;
+      paintLists(null);
+      if (wasHidden && BAND.motion) BAND.motion.toggleFold(box, true);
+    }).catch(() => {});
   }
 }
 
@@ -3853,6 +4050,17 @@ function setScreen(s) {
   if (s !== 'detail' && metro.on) stopMetro();   // 离屏就别再响
   // 进录音台：页首；退回录音墙：回到离开时的位置（已加载的周 / 位置都还在）
   window.scrollTo(0, s === 'list' ? listScrollY : 0);
+  if (prev && prev !== s && BAND.motion && !BAND.motion.reduced()) {
+    const nextScreen = document.querySelector(`.rc-screen[data-rcscreen="${s}"]`);
+    if (nextScreen) {
+      nextScreen.getAnimations().forEach((a) => a.cancel());
+      const dx = s === 'detail' ? 24 : -18;
+      nextScreen.animate([
+        { opacity: 0, transform: `translateX(${dx}px)` },
+        { opacity: 1, transform: 'translateX(0)' },
+      ], { duration: 300, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+    }
+  }
 }
 function playReveal() {
   const nodes = qsa('.ar');
@@ -3899,8 +4107,10 @@ byId('rc-view').addEventListener('click', (e) => {
   qsa('#rc-view .fchip').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.view === view)));
   load().catch(() => {});
 });
-byId('as-open').addEventListener('click', () => openAssignPanel(byId('as-panel').hidden));
+byId('as-open').addEventListener('click', (e) => openAssignPanel(!byId('as-panel').classList.contains('open'), e.currentTarget));
 byId('as-cancel').addEventListener('click', () => openAssignPanel(false));
+byId('as-panel').addEventListener('click', (e) => { if (e.target === e.currentTarget) openAssignPanel(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && byId('as-panel').classList.contains('open')) openAssignPanel(false); });
 byId('as-save').addEventListener('click', createAssignment);
 byId('u-assign').addEventListener('change', () => {
   assignTouched = true;          // 用户主动选过：后续选文件时可作整批初值（#264）
@@ -3933,9 +4143,12 @@ byId('manage-pane').addEventListener('click', (e) => {
   if (secBtn) {
     const body = byId(secBtn.getAttribute('aria-controls'));
     if (!body) return;
-    const open = body.hidden;
-    body.hidden = !open;
-    secBtn.setAttribute('aria-expanded', String(open));
+    const open = secBtn.getAttribute('aria-expanded') !== 'true';
+    if (BAND.motion) BAND.motion.fold(body, open, { trigger: secBtn });
+    else {
+      body.hidden = !open;
+      secBtn.setAttribute('aria-expanded', String(open));
+    }
     // 历史周的声部头与本周共用声部 id，但折叠状态是两套：只记本周的 `wk-sec-*`
     if ((secBtn.getAttribute('aria-controls') || '').startsWith('wk-sec-')) {
       const sid = secBtn.dataset.secToggle;
@@ -3948,9 +4161,12 @@ byId('manage-pane').addEventListener('click', (e) => {
   if (pBtn) {
     const body = byId(pBtn.getAttribute('aria-controls'));
     if (!body) return;
-    const open = body.hidden;
-    body.hidden = !open;
-    pBtn.setAttribute('aria-expanded', String(open));
+    const open = pBtn.getAttribute('aria-expanded') !== 'true';
+    if (BAND.motion) BAND.motion.fold(body, open, { trigger: pBtn });
+    else {
+      body.hidden = !open;
+      pBtn.setAttribute('aria-expanded', String(open));
+    }
     if (open) openPersons.add(pBtn.dataset.ptoggle); else openPersons.delete(pBtn.dataset.ptoggle);
     return;
   }
@@ -3960,10 +4176,13 @@ byId('manage-pane').addEventListener('click', (e) => {
     const key = wkBtn.dataset.weekToggle;
     const body = byId(wkBtn.getAttribute('aria-controls'));
     if (!body) return;
-    const open = body.hidden;
-    body.hidden = !open;
-    wkBtn.setAttribute('aria-expanded', String(open));
+    const open = wkBtn.getAttribute('aria-expanded') !== 'true';
     if (open) { openWeeks.add(key); hydrateWeek(key); } else openWeeks.delete(key);
+    if (BAND.motion) BAND.motion.fold(body, open, { trigger: wkBtn });
+    else {
+      body.hidden = !open;
+      wkBtn.setAttribute('aria-expanded', String(open));
+    }
   }
 });
 /* ============================================================

@@ -124,17 +124,20 @@
         <button class="rc-btn rc-btn-line rc-btn-sm" type="button" id="as-open"
                 aria-expanded="false" aria-controls="as-panel">布置作业</button>
       </div>
-      <div class="rm-panel" id="as-panel" hidden>
-        <div class="rm-panel-grid">
-          <div class="rc-f"><label for="as-sec">声部</label><select id="as-sec"></select></div>
-          <div class="rc-f"><label for="as-title">作业名</label>
-            <input id="as-title" maxlength="64" placeholder="如：快板合奏"></div>
-          <div class="rc-f"><label for="as-piece">关联曲目（可选）</label>
-            <select id="as-piece"><option value="">基本功 · 无曲目</option></select></div>
-        </div>
-        <div class="rm-panel-ops">
-          <button class="rc-btn rc-btn-primary rc-btn-sm" type="button" id="as-save">保存</button>
-          <button class="rc-btn rc-btn-line rc-btn-sm" type="button" id="as-cancel">取消</button>
+      <div class="pc-mo" id="as-panel" role="dialog" aria-modal="true" aria-label="布置本周作业">
+        <div class="pc-mocard">
+          <h3 style="margin:0 0 12px;font-size:var(--fs-title);font-weight:600">布置本周作业</h3>
+          <div class="rm-panel-grid">
+            <div class="rc-f"><label for="as-sec">声部</label><select id="as-sec"></select></div>
+            <div class="rc-f"><label for="as-title">作业名</label>
+              <input id="as-title" maxlength="64" placeholder="如：快板合奏"></div>
+            <div class="rc-f"><label for="as-piece">关联曲目（可选）</label>
+              <select id="as-piece"><option value="">基本功 · 无曲目</option></select></div>
+          </div>
+          <div class="pc-mofoot">
+            <button class="rc-btn rc-btn-line rc-btn-sm" type="button" id="as-cancel">取消</button>
+            <button class="rc-btn rc-btn-primary rc-btn-sm" type="button" id="as-save">保存</button>
+          </div>
         </div>
       </div>
       <div id="as-body"></div>
@@ -341,15 +344,17 @@
           </div>
           <div class="rc-time" id="rv-time">
             <span class="rc-cur" id="rv-cur">0:00</span>
-            <div class="rc-rate-wrap">
-              <button class="rc-rate-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="试听倍速：1x">1x</button>
-              <div class="rc-rate-pop" role="menu" aria-label="选择试听倍速" hidden>
-                <button class="rc-rate-opt" type="button" role="menuitemradio" data-rate="0.5" aria-checked="false">0.5x</button>
-                <button class="rc-rate-opt" type="button" role="menuitemradio" data-rate="1" aria-checked="true">1x</button>
-                <button class="rc-rate-opt" type="button" role="menuitemradio" data-rate="2" aria-checked="false">2x</button>
-              </div>
-            </div>
-            <span class="rc-total" id="rv-total"></span>
+            <span class="rc-time-right">
+              <span class="rc-rate-wrap">
+                <button class="rc-rate-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="试听倍速：1x">1x</button>
+                <span class="rc-rate-pop" role="menu" aria-label="选择试听倍速" hidden>
+                  <button class="rc-rate-opt" type="button" role="menuitemradio" data-rate="0.5" aria-checked="false">0.5x</button>
+                  <button class="rc-rate-opt" type="button" role="menuitemradio" data-rate="1" aria-checked="true">1x</button>
+                  <button class="rc-rate-opt" type="button" role="menuitemradio" data-rate="2" aria-checked="false">2x</button>
+                </span>
+              </span>
+              <span class="rc-total" id="rv-total"></span>
+            </span>
           </div>
         </div>
       </div>

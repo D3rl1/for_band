@@ -23,6 +23,7 @@
 <script src="/band-profile.js"></script>
 <script src="/band-shell.js"></script>
 <script src="/band-welcome.js"></script>
+<script src="/event-detail.js"></script>
 </head>
 <body>
 <div id="navbar"></div>
@@ -204,29 +205,49 @@ function bucketOf(r) {
 }
 function renderFilters() {
   const host = $('filter');
-  host.innerHTML = '';
-  // 「请假申请」小标是故意的：这一段数的是申请条数（含还没生效的），
-  // 与段一的「请假次数」（已写进考勤的场次）不是同一个数。
-  host.appendChild(el('span', 'at-flab', '请假申请'));
-  for (const [k, label] of FILTERS) {
-    const b = el('button', 'fchip', `${label} ${countOf(k)}`);
-    b.type = 'button';
-    b.dataset.f = k;
-    b.setAttribute('aria-pressed', String(filter === k));
-    b.addEventListener('click', () => {
-      if (filter === k) return;
-      filter = k;
-      renderFilters();
-      renderReqs();
-    });
-    host.appendChild(b);
+  const syncSlider = () => {
+    if (BAND.motion) BAND.motion.syncSegSlider(host, '.fchip[aria-pressed="true"]');
+  };
+  if (!host.querySelector('.fchip')) {
+    host.innerHTML = '';
+    // 「请假申请」小标是故意的：这一段数的是申请条数（含还没生效的），
+    // 与段一的「请假次数」（已写进考勤的场次）不是同一个数。
+    host.appendChild(el('span', 'at-flab', '请假申请'));
+    for (const [k, label] of FILTERS) {
+      const b = el('button', 'fchip', `${label} ${countOf(k)}`);
+      b.type = 'button';
+      b.dataset.f = k;
+      b.setAttribute('aria-pressed', String(filter === k));
+      b.addEventListener('click', () => {
+        if (filter === k) return;
+        filter = k;
+        host.querySelectorAll('.fchip').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.f === filter)));
+        syncSlider();
+        renderReqs();
+      });
+      host.appendChild(b);
+    }
+    if (!host._segResizeWired) {
+      host._segResizeWired = true;
+      window.addEventListener('resize', syncSlider, { passive: true });
+    }
+  } else {
+    for (const [k, label] of FILTERS) {
+      const b = host.querySelector(`.fchip[data-f="${k}"]`);
+      if (b) {
+        b.textContent = `${label} ${countOf(k)}`;
+        b.setAttribute('aria-pressed', String(filter === k));
+      }
+    }
   }
+  requestAnimationFrame(syncSlider);
 }
 function reqRow(r) {
   const dp = dparts(r.eventDate);
   const st = statusOf(r);
   const row = el('article', 'at-lr');
   row.dataset.id = r.id;
+  row.dataset.flipKey = 'req-' + r.id;
   row.dataset.st = r.overdue ? 'overdue' : r.status;
 
   const db = el('div', 'at-db');
@@ -283,25 +304,30 @@ function renderReqs() {
   $('empty').classList.toggle('show', list.length === 0);
 
   const host = $('groups');
-  host.innerHTML = '';
-  const groups = [
-    { k: 'todo', label: '待处理', hint: '还在等审批' },
-    { k: 'done', label: '已结束', hint: '' },
-  ];
-  for (const g of groups) {
-    const rows = list.filter((r) => bucketOf(r) === g.k);
-    if (!rows.length) continue;
-    const sec = el('section', 'ev-group');
-    const gh = el('div', 'g-h');
-    gh.appendChild(el('span', 't', g.label));
-    gh.appendChild(el('span', 'ln'));
-    gh.appendChild(el('span', 'c', `${rows.length} 条${g.hint ? ' · ' + g.hint : ''}`));
-    sec.appendChild(gh);
-    const box = el('div', 'ev-rows');
-    rows.forEach((r) => box.appendChild(reqRow(r)));
-    sec.appendChild(box);
-    host.appendChild(sec);
-  }
+  const build = () => {
+    host.innerHTML = '';
+    const groups = [
+      { k: 'todo', label: '待处理', hint: '还在等审批' },
+      { k: 'done', label: '已结束', hint: '' },
+    ];
+    for (const g of groups) {
+      const rows = list.filter((r) => bucketOf(r) === g.k);
+      if (!rows.length) continue;
+      const sec = el('section', 'ev-group');
+      sec.dataset.flipKey = 'grp-' + g.k;
+      const gh = el('div', 'g-h');
+      gh.appendChild(el('span', 't', g.label));
+      gh.appendChild(el('span', 'ln'));
+      gh.appendChild(el('span', 'c', `${rows.length} 条${g.hint ? ' · ' + g.hint : ''}`));
+      sec.appendChild(gh);
+      const box = el('div', 'ev-rows');
+      rows.forEach((r) => box.appendChild(reqRow(r)));
+      sec.appendChild(box);
+      host.appendChild(sec);
+    }
+  };
+  if (BAND.motion) BAND.motion.filterSwap(host, build);
+  else build();
 }
 async function loadRequests() {
   const d = await BAND.must('/api/leave-requests?scope=mine&size=100');
@@ -370,28 +396,68 @@ function sessCount(k) {
 }
 function renderSessFilters() {
   const host = $('sessfilter');
-  host.innerHTML = '';
-  for (const [k, label] of SESS_FILTERS) {
-    const b = el('button', 'fchip', `${label} ${sessCount(k)}`);
-    b.type = 'button';
-    b.dataset.f = k;
-    b.setAttribute('aria-pressed', String(sessFilter === k));
-    b.addEventListener('click', () => {
-      if (sessFilter === k) return;
-      sessFilter = k;
-      renderSessFilters();
-      renderSessions();
-    });
-    host.appendChild(b);
+  const syncSlider = () => {
+    if (BAND.motion) BAND.motion.syncSegSlider(host, '.fchip[aria-pressed="true"]');
+  };
+  if (!host.querySelector('.fchip')) {
+    host.innerHTML = '';
+    for (const [k, label] of SESS_FILTERS) {
+      const b = el('button', 'fchip', `${label} ${sessCount(k)}`);
+      b.type = 'button';
+      b.dataset.f = k;
+      b.setAttribute('aria-pressed', String(sessFilter === k));
+      b.addEventListener('click', () => {
+        if (sessFilter === k) return;
+        sessFilter = k;
+        host.querySelectorAll('.fchip').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.f === sessFilter)));
+        syncSlider();
+        renderSessions();
+      });
+      host.appendChild(b);
+    }
+    if (!host._segResizeWired) {
+      host._segResizeWired = true;
+      window.addEventListener('resize', syncSlider, { passive: true });
+    }
+  } else {
+    for (const [k, label] of SESS_FILTERS) {
+      const b = host.querySelector(`.fchip[data-f="${k}"]`);
+      if (b) {
+        b.textContent = `${label} ${sessCount(k)}`;
+        b.setAttribute('aria-pressed', String(sessFilter === k));
+      }
+    }
   }
+  requestAnimationFrame(syncSlider);
 }
 function sessRow(s) {
   const row = el('div', 'at-srow');
+  row.dataset.flipKey = 'sess-' + s.eventId;
   const dp = dparts(s.date);
   row.appendChild(el('span', 'sd', dp.d));
   const se = el('span', 'se');
   const a = el('a', null, s.title || '（未命名活动）');
   a.href = '/event-detail.html?id=' + s.eventId;
+  a.addEventListener('click', (evt) => {
+    if (evt.button !== 0 || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) return;
+    if (!window.BAND_EVENT_DETAIL) return;
+    evt.preventDefault();
+    BAND_EVENT_DETAIL.openSheet(row, {
+      id: s.eventId,
+      preview: s.date ? {
+        id: s.eventId,
+        title: s.title || '（未命名活动）',
+        kind: s.kind || '',
+        date: s.date,
+        startTime: s.startTime || '',
+        endTime: s.endTime || '',
+        location: s.location || '',
+        status: s.status || '',
+      } : null,
+      backLabel: '返回我的出勤',
+      onMutated: () => { if (typeof load === 'function') load(); },
+    });
+  });
   se.appendChild(a);
   if (s.kind) se.appendChild(el('span', 'k', BAND.kindLabel(s.kind)));
   row.appendChild(se);
@@ -406,38 +472,43 @@ function renderSessions() {
   $('sess-empty').classList.toggle('show', rows.length === 0);
 
   const host = $('sessions');
-  host.innerHTML = '';
-  const counts = {};
-  for (const s of rows) counts[monthKey(s.date)] = (counts[monthKey(s.date)] || 0) + 1;
-  let cur = null;
-  let list = null;
-  for (const s of rows) {
-    const mk = monthKey(s.date);
-    if (mk !== cur) {
-      cur = mk;
-      const [y, m] = mk.split('-');
-      const sec = el('section', 'ev-group');
-      const gh = el('div', 'g-h');
-      gh.appendChild(el('span', 't', `${y} 年 ${Number(m)} 月`));
-      gh.appendChild(el('span', 'ln'));
-      gh.appendChild(el('span', 'c', `${counts[mk]} 场`));
-      sec.appendChild(gh);
-      list = el('div', 'at-sess');
-      sec.appendChild(list);
-      host.appendChild(sec);
+  const build = () => {
+    host.innerHTML = '';
+    const counts = {};
+    for (const s of rows) counts[monthKey(s.date)] = (counts[monthKey(s.date)] || 0) + 1;
+    let cur = null;
+    let list = null;
+    for (const s of rows) {
+      const mk = monthKey(s.date);
+      if (mk !== cur) {
+        cur = mk;
+        const [y, m] = mk.split('-');
+        const sec = el('section', 'ev-group');
+        sec.dataset.flipKey = 'grp-' + mk;
+        const gh = el('div', 'g-h');
+        gh.appendChild(el('span', 't', `${y} 年 ${Number(m)} 月`));
+        gh.appendChild(el('span', 'ln'));
+        gh.appendChild(el('span', 'c', `${counts[mk]} 场`));
+        sec.appendChild(gh);
+        list = el('div', 'at-sess');
+        sec.appendChild(list);
+        host.appendChild(sec);
+      }
+      list.appendChild(sessRow(s));
     }
-    list.appendChild(sessRow(s));
-  }
 
-  if (rows.length && sessions.length < sessTotal) {
-    const bar = el('div', 'at-more');
-    const b = el('button', 'go go-ghost go-sm', '加载更早的');
-    b.type = 'button';
-    b.id = 'sess-more';
-    b.addEventListener('click', loadMore);
-    bar.appendChild(b);
-    host.appendChild(bar);
-  }
+    if (rows.length && sessions.length < sessTotal) {
+      const bar = el('div', 'at-more');
+      const b = el('button', 'go go-ghost go-sm', '加载更早的');
+      b.type = 'button';
+      b.id = 'sess-more';
+      b.addEventListener('click', loadMore);
+      bar.appendChild(b);
+      host.appendChild(bar);
+    }
+  };
+  if (BAND.motion) BAND.motion.filterSwap(host, build);
+  else build();
 }
 async function loadMore() {
   if (loadingMore) return;

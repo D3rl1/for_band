@@ -23,6 +23,7 @@
 <script src="/band-profile.js"></script>
 <script src="/band-shell.js"></script>
 <script src="/band-welcome.js"></script>
+<script src="/event-detail.js"></script>
 </head>
 <body>
 
@@ -53,8 +54,8 @@
   </button>
 </div>
 
-<!-- ══ Hero：下一场（半露黑胶唱片，2026-12-08 定稿；`renderHero`）══ -->
-<section class="ev-hero" aria-label="下一场">
+<!-- ══ Hero：下一场（半露黑胶唱片，2026-12-14 改整卡可点进详情；`renderHero`）══ -->
+<a class="ev-hero" id="hero-go" data-ev-morph="hero" aria-label="下一场">
   <svg class="ev-vinyl" viewBox="0 0 180 180" aria-hidden="true">
     <circle class="v-disc" cx="90" cy="90" r="86"/>
     <circle class="v-groove" cx="90" cy="90" r="74"/>
@@ -68,19 +69,17 @@
   </svg>
   <div class="ev-hero-inner">
     <div class="ev-hero-top">
-      <span class="lab"><span class="tick"></span>下一场 · <span id="hero-kind">排练</span></span>
+      <span class="lab"><span class="tick"></span><span id="hero-stage">下一场</span> · <span id="hero-kind">排练</span></span>
       <span class="count" id="hero-count"></span>
     </div>
     <h2 id="hero-title">——</h2>
     <p class="when" id="hero-when"></p>
-    <div class="act">
-      <a class="ev-btn ev-btn-primary" href="#" id="hero-go">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 7 10.5 16.5 6 12"/></svg>
-        签 到
-      </a>
+    <div class="ev-hero-cue" aria-hidden="true">
+      <span>查看详情</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5l7 7-7 7"/></svg>
     </div>
   </div>
-</section>
+</a>
 
 <!-- ══ 我的足迹（顶部在团陪伴 + 下方 2×2：录音 / 出勤 / 已练曲目 / 原版主题色待办）══
      ⚠️ 每个数在**自己的元素**里（`data-count`）——「界面的活性」①要求如此。 -->
@@ -170,8 +169,11 @@
 const WD = ['日', '一', '二', '三', '四', '五', '六'];
 const KIND_LV = { REHEARSAL: 1, SECTION_CLASS: 2, DRESS_REHEARSAL: 3 };
 
-/* 当前筛选（'ALL' 或某个 kind）。筛选走后端 ⇒ 点击 chip 重新 load()。 */
+/* 当前筛选（'ALL' 或某个 kind）。首次拉全量后前端瞬时筛选 + 三轨道 FLIP 重排，零等待无闪烁。 */
 let filter = 'ALL';
+let allEvents = [];
+let heroEvent = null;
+let currentMe = null;
 
 function wdOf(dateStr) { return WD[new Date(dateStr + 'T12:00').getDay()]; }
 function md(dateStr) { return `${+dateStr.slice(5, 7)} 月 ${+dateStr.slice(8, 10)} 日`; }
@@ -204,48 +206,93 @@ function whenText(e) {
 
 /* ---------- 加载 ---------- */
 async function load() {
-  const me = await BAND.renderNav('events.html');
+  const navPromise = BAND.renderNav('events.html');
+  // 首帧同步预填（同用户会话缓存），让从活动详情冷加载返回时 pagereveal 可精准收拢回原卡片
+  const ct = BAND.motion && BAND.motion.containerTransition;
+  const isReturning = document.documentElement.dataset.vtDir === 'ev-collapse';
+  const cachedList = ct ? ct.peekEventsList() : null;
+  if (cachedList && cachedList.length) {
+    allEvents = cachedList;
+    renderHero(allEvents);
+    renderFilters();
+    renderList(filteredEvents(), { animate: false });
+  }
+  if (ct) ct.attachList();
+
+  const me = await navPromise;
   if (!me) return;
+  currentMe = me;
   BAND.navigation.registerList({capture:()=>({filter}),restore:s=>{if(s.filter==='ALL'||Object.hasOwn(KIND_LV,s.filter))filter=s.filter;}});
 
-  const d = await BAND.must(`/api/events?size=100${filter !== 'ALL' ? '&kind=' + filter : ''}`);
+  const d = await BAND.must('/api/events?size=100');
+  allEvents = d.list || [];
+  if (ct) ct.cacheEventsList(allEvents);
   // ⚠️ 等两个汇总都写进 DOM 之后才播「活性」——它们没写完就播，快照到的是 `—` / 空点阵，
   // 而"播过"的标志一置位就**再也不播**了（docs/14 §14.6.4 ③"只在首次出现数一次"的前提）
-  renderHero(d.list);
+  renderHero(allEvents);
   renderFilters();
-  renderList(d.list);
+  renderList(filteredEvents(), { animate: false });
   await renderMineAndTodo(me);
-  BAND.alive(document.getElementById('ev-fp'), document.getElementById('groups'));
+  // 从详情页收拢回来时不再对 #groups 重播逐行淡入，避免收拢刚落定又整列闪白一次
+  BAND.alive(document.getElementById('ev-fp'), isReturning ? null : document.getElementById('groups'));
   BAND.navigation.restoreScroll();
 }
 
-/* ---------- hero（下一场） ---------- */
+function filteredEvents() {
+  return filter === 'ALL' ? allEvents : allEvents.filter((e) => e.kind === filter);
+}
+
+/* ---------- hero（下一场，整卡可点进详情） ---------- */
 function renderHero(list) {
-  // 主角：未取消、未开始的最近一场（**不认样张那个手工 hero 布尔**）
+  // 主角：未取消、未结束的最近一场（活动开始后至结束前保留展示便于直接进入详情签到；**不认样张那个手工 hero 布尔**）
   const now = Date.now();
   const upcoming = list
-    .filter((e) => e.status !== 'CANCELED' && new Date(`${e.date}T${e.startTime}`) > now)
+    .filter((e) => e.status !== 'CANCELED' && new Date(`${e.date}T${e.endTime || e.startTime}`) > now)
     .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
   const heroTitle = document.getElementById('hero-title');
+  const heroStage = document.getElementById('hero-stage');
   const heroGo = document.getElementById('hero-go');
   if (upcoming.length > 0) {
     const nx = upcoming[0];
+    heroEvent = nx;
+    const ongoing = new Date(`${nx.date}T${nx.startTime}`) <= now;
+    if (heroStage) heroStage.textContent = ongoing ? '本场' : '下一场';
     heroTitle.textContent = nx.title;
     document.getElementById('hero-kind').textContent = BAND.kindLabel(nx.kind);
     document.getElementById('hero-when').textContent = whenText(nx);
     heroGo.href = `/event-detail.html?id=${nx.id}`;
-    heroGo.hidden = false;
+    heroGo.dataset.evId = String(nx.id);
+    heroGo.classList.add('is-clickable');
+    heroGo.removeAttribute('aria-disabled');
+    heroGo.setAttribute('aria-label', `${ongoing ? '本场' : '下一场'}：${nx.title}，点击查看活动详情`);
     const days = Math.round((new Date(nx.date + 'T12:00') - new Date(todayStr() + 'T12:00')) / 86400000);
-    document.getElementById('hero-count').innerHTML = isToday(nx.date)
-      ? '就在<b>今天</b>'
-      : `还有 <b>${days}</b> 天`;
+    document.getElementById('hero-count').innerHTML = ongoing
+      ? '<b>进行中</b>'
+      : (isToday(nx.date) ? '就在<b>今天</b>' : `还有 <b>${days}</b> 天`);
   } else {
+    heroEvent = null;
+    if (heroStage) heroStage.textContent = '下一场';
     heroTitle.textContent = '暂无安排';
     document.getElementById('hero-when').textContent = '';
     document.getElementById('hero-count').textContent = '';
-    heroGo.hidden = true;
+    heroGo.removeAttribute('href');
+    delete heroGo.dataset.evId;
+    heroGo.classList.remove('is-clickable');
+    heroGo.setAttribute('aria-disabled', 'true');
+    heroGo.setAttribute('aria-label', '下一场：暂无安排');
   }
 }
+
+(() => {
+  const heroGo = document.getElementById('hero-go');
+  if (!heroGo) return;
+  heroGo.addEventListener('click', (e) => {
+    if (!heroEvent || !heroGo.hasAttribute('href')) return;
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    openEventSheet(heroGo, heroEvent);
+  });
+})();
 
 /* ---------- 「我的」三个数 + 待办 ---------- */
 let todoCloseTimer = 0;
@@ -432,7 +479,7 @@ async function renderMineAndTodo(me) {
   }
 }
 
-/* ---------- 筛选 chip（不走计数——计数要额外拉一次列表，先不做） ---------- */
+/* ---------- 筛选 chip（带弹簧滑块 + 零延迟前端三轨道 FLIP） ---------- */
 function renderFilters() {
   const defs = [['ALL', '全部']].concat(Object.keys(KIND_LV).map((k) => [k, BAND.kindLabel(k)]));
   const host = document.getElementById('filters');
@@ -441,69 +488,95 @@ function renderFilters() {
     const dot = k === 'ALL' ? '' : `<span class="dot"></span>`;
     return `<button class="fchip" type="button" data-k="${k}" aria-pressed="${on}">${dot}${lab}</button>`;
   }).join('');
+  const syncSlider = () => {
+    if (BAND.motion) BAND.motion.syncSegSlider(host, '.fchip[aria-pressed="true"]');
+  };
   host.querySelectorAll('.fchip').forEach((b) => {
     b.addEventListener('click', () => {
       if (filter === b.dataset.k) return;
       filter = b.dataset.k;
-      load();                       // 筛选走后端（与原 select 行为一致）
+      host.querySelectorAll('.fchip').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.k === filter)));
+      syncSlider();
+      renderList(filteredEvents());
     });
   });
+  requestAnimationFrame(syncSlider);
+  if (!host._segResizeWired) {
+    host._segResizeWired = true;
+    window.addEventListener('resize', syncSlider, { passive: true });
+  }
 }
 
 let pastExpanded = false;
 
-/* ---------- 列表（按周分组；「更早」默认折叠） ---------- */
-function renderList(list) {
+/* ---------- 列表（按周分组；「更早」默认折叠；筛选无闪烁 FLIP 重排） ---------- */
+function renderList(list, { animate = true } = {}) {
   const host = document.getElementById('groups');
   const empty = document.getElementById('empty');
   const sorted = [...list].sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
   empty.classList.toggle('show', sorted.length === 0);
-  host.innerHTML = '';
 
-  const groups = {};
-  for (const e of sorted) {
-    const g = groupOf(e.date);
-    (groups[g.key] = groups[g.key] || { meta: g, items: [] }).items.push(e);
-  }
-  const ordered = Object.values(groups).sort((a, b) => a.meta.order - b.meta.order);
+  const build = () => {
+    host.innerHTML = '';
 
-  for (const g of ordered) {
-    if (g.meta.desc) g.items.reverse();   // 「更早」：全局正序已按时间排过，反转即由近到远
-    const sec = document.createElement('section');
-    sec.className = 'ev-group' + (g.meta.key === 'this' ? ' is-this' : '') + (g.meta.key === 'past' ? ' is-past' : '');
-    const rows = document.createElement('div');
-    rows.className = 'ev-rows';
-    for (const e of g.items) rows.appendChild(evRow(e));
-
-    if (g.meta.key === 'past') {
-      rows.id = 'ev-past-rows';
-      rows.hidden = !pastExpanded;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'ev-past-toggle';
-      btn.setAttribute('aria-expanded', pastExpanded ? 'true' : 'false');
-      btn.setAttribute('aria-controls', 'ev-past-rows');
-      btn.innerHTML = `<span class="ev-past-lab">更早的历史活动 · ${g.items.length} 场</span><span class="ev-past-act">${pastExpanded ? '收起' : '展开'}</span>`;
-      btn.addEventListener('click', () => {
-        pastExpanded = !pastExpanded;
-        rows.hidden = !pastExpanded;
-        btn.setAttribute('aria-expanded', pastExpanded ? 'true' : 'false');
-        btn.querySelector('.ev-past-act').textContent = pastExpanded ? '收起' : '展开';
-      });
-      sec.append(btn, rows);
-    } else {
-      sec.innerHTML = `<div class="g-h"><span class="t">${g.meta.label}</span><i class="ln"></i><span class="c">${g.items.length} 场</span></div>`;
-      sec.appendChild(rows);
+    const groups = {};
+    for (const e of sorted) {
+      const g = groupOf(e.date);
+      (groups[g.key] = groups[g.key] || { meta: g, items: [] }).items.push(e);
     }
-    host.appendChild(sec);
-  }
+    const ordered = Object.values(groups).sort((a, b) => a.meta.order - b.meta.order);
+
+    for (const g of ordered) {
+      if (g.meta.desc) g.items.reverse();   // 「更早」：全局正序已按时间排过，反转即由近到远
+      const sec = document.createElement('section');
+      sec.className = 'ev-group' + (g.meta.key === 'this' ? ' is-this' : '') + (g.meta.key === 'past' ? ' is-past' : '');
+      sec.dataset.flipKey = 'grp-' + g.meta.key;
+      const rows = document.createElement('div');
+      rows.className = 'ev-rows';
+      for (const e of g.items) rows.appendChild(evRow(e));
+
+      if (g.meta.key === 'past') {
+        rows.id = 'ev-past-rows';
+        rows.hidden = !pastExpanded;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ev-past-toggle';
+        btn.setAttribute('aria-expanded', pastExpanded ? 'true' : 'false');
+        btn.setAttribute('aria-controls', 'ev-past-rows');
+        btn.innerHTML = `<span class="ev-past-lab">更早的历史活动 · ${g.items.length} 场</span><span class="ev-past-act">${pastExpanded ? '收起' : '展开'}</span>`;
+        btn.addEventListener('click', () => {
+          pastExpanded = !pastExpanded;
+          btn.setAttribute('aria-expanded', pastExpanded ? 'true' : 'false');
+          btn.querySelector('.ev-past-act').textContent = pastExpanded ? '收起' : '展开';
+          if (BAND.motion) BAND.motion.toggleFold(rows, pastExpanded);
+          else rows.hidden = !pastExpanded;
+        });
+        sec.append(btn, rows);
+      } else {
+        sec.innerHTML = `<div class="g-h"><span class="t">${g.meta.label}</span><i class="ln"></i><span class="c">${g.items.length} 场</span></div>`;
+        sec.appendChild(rows);
+      }
+      host.appendChild(sec);
+    }
+  };
+
+  if (animate && BAND.motion) BAND.motion.filterSwap(host, build);
+  else build();
 }
 
-/** 一行活动：日期块 + 主文 + 状态 + `›`；点行跳详情页（真站既有行为）。 */
+/** 一行活动：日期块 + 主文 + 状态 + `›`；点行整卡展开进详情页（真站既有行为）。 */
 function evRow(e) {
   const btn = document.createElement('a');
   btn.className = 'evrow' + (e.status === 'CANCELED' ? ' is-cancel' : '') + (isToday(e.date) ? ' is-today' : '');
+  btn.dataset.flipKey = 'ev-' + e.id;
+  btn.dataset.evMorph = 'ev-' + e.id;
+  btn.dataset.evId = String(e.id);
   btn.href = `/event-detail.html?id=${e.id}`;
+  btn.addEventListener('click', (evt) => {
+    if (evt.button !== 0 || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) return;
+    evt.preventDefault();
+    openEventSheet(btn, e);
+  });
   const st = e.status === 'CANCELED'
     ? '<span class="ev-tag cancel">已取消</span>'
     : (isToday(e.date) ? '<span class="ev-tag today">今天</span>' : '');
@@ -527,6 +600,78 @@ function renderToday() {
   const d = new Date();
   document.getElementById('today-txt').textContent =
     `${d.getMonth() + 1} 月 ${d.getDate()} 日 · 周${WD[d.getDay()]}`;
+}
+
+/* ---------- Hero 滚动连续融合（全程 clamp [0,1]，滚过阈值不还原） ---------- */
+(() => {
+  const hero = document.querySelector('.ev-hero');
+  const heroTitle = document.getElementById('hero-title');
+  const heroGo = document.getElementById('hero-go');
+  if (!hero || !heroTitle) return;
+
+  const pill = document.createElement('a');
+  pill.className = 'ev-sticky-pill';
+  pill.setAttribute('aria-hidden', 'true');
+  pill.innerHTML = '<span class="dot"></span><span class="t"></span>';
+  pill.addEventListener('click', (e) => {
+    if (!heroEvent || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    openEventSheet(pill, heroEvent);
+  });
+  document.body.appendChild(pill);
+  const pillText = pill.querySelector('.t');
+
+  const update = () => {
+    const title = (heroTitle.textContent || '').trim();
+    const hasEvent = title && title !== '暂无安排' && heroGo && heroGo.hasAttribute('href');
+    if (!hasEvent) {
+      pill.style.opacity = '0';
+      pill.classList.remove('is-live');
+      hero.style.transform = '';
+      hero.style.opacity = '';
+      return;
+    }
+    pillText.textContent = title;
+    pill.href = heroGo.href;
+
+    const rect = hero.getBoundingClientRect();
+    const h = Math.max(120, rect.height);
+    // rect.top 从 80 滚到 -(h - 40) 映射为 p ∈ [0, 1]，滚出视口后稳定保持 1
+    const p = Math.max(0, Math.min(1, (80 - rect.top) / h));
+
+    if (BAND.motion && !BAND.motion.reduced()) {
+      hero.style.transformOrigin = 'top center';
+      hero.style.transform = p > 0 ? `scale(${1 - p * 0.04}) translateY(${p * 12}px)` : '';
+      hero.style.opacity = p > 0 ? String(1 - p * 0.65) : '';
+      const t = Math.max(0, Math.min(1, (p - 0.55) / 0.45));
+      pill.style.opacity = String(t);
+      pill.style.transform = `translate(-50%, ${(1 - t) * -10}px) scale(${0.96 + t * 0.04})`;
+      pill.classList.toggle('is-live', t > 0.6);
+      pill.setAttribute('aria-hidden', t > 0.6 ? 'false' : 'true');
+    } else {
+      hero.style.transform = '';
+      hero.style.opacity = '';
+      const show = p >= 0.85;
+      pill.style.opacity = show ? '1' : '0';
+      pill.style.transform = 'translate(-50%, 0) scale(1)';
+      pill.classList.toggle('is-live', show);
+      pill.setAttribute('aria-hidden', show ? 'false' : 'true');
+    }
+  };
+  window.addEventListener('scroll', update, { passive: true });
+  window.addEventListener('resize', update, { passive: true });
+})();
+
+/* ---------- Substack 风格同页活动详情展开 / 收拢（委托共享模块 event-detail.js） ---------- */
+function openEventSheet(cardEl, eventObj) {
+  if (!eventObj || !window.BAND_EVENT_DETAIL) return;
+  BAND_EVENT_DETAIL.openSheet(cardEl, {
+    id: eventObj.id,
+    preview: eventObj,
+    me: currentMe,
+    backLabel: '返回主页',
+    onMutated: () => { if (currentMe) renderMineAndTodo(currentMe); },
+  });
 }
 
 /* 配色 / 深浅控件由 `BAND.appearance` 统一接线（band-core.js），`band-shell` 负责挂载（#239）。 */

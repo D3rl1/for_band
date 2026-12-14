@@ -23,6 +23,7 @@
 <script src="/band-profile.js"></script>
 <script src="/band-shell.js"></script>
 <script src="/band-welcome.js"></script>
+<script src="/event-detail.js"></script>
 </head>
 <body>
 <div id="navbar"></div>
@@ -405,8 +406,11 @@ function syncSectionField(kind, selectEl, wrapEl, rowEl) {
 function setManualOpen(open) {
   const wrap = document.getElementById('k-manual-wrap');
   const btn = document.getElementById('k-manual-toggle');
-  wrap.hidden = !open;
-  btn.setAttribute('aria-expanded', String(open));
+  if (BAND.motion) BAND.motion.fold(wrap, open, { trigger: btn });
+  else {
+    wrap.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+  }
   refreshTimeSummary();
 }
 
@@ -603,16 +607,28 @@ async function load() {
     }
   });
 
-  // 列表筛选与重置
-  document.getElementById('ev-kind-pills').addEventListener('click', (e) => {
+  // 列表筛选与重置（弹簧滑块胶囊 + FLIP 自动补位）
+  const pillsHost = document.getElementById('ev-kind-pills');
+  const syncKindSlider = () => {
+    if (BAND.motion) BAND.motion.syncSegSlider(pillsHost, '.adm-ev-pill.on');
+  };
+  pillsHost.addEventListener('click', (e) => {
     const btn = e.target.closest('.adm-ev-pill');
     if (!btn) return;
-    filterKind = btn.dataset.kind || '';
-    document.querySelectorAll('#ev-kind-pills .adm-ev-pill').forEach((b) => {
+    const nextKind = btn.dataset.kind || '';
+    if (filterKind === nextKind) return;
+    filterKind = nextKind;
+    pillsHost.querySelectorAll('.adm-ev-pill').forEach((b) => {
       b.classList.toggle('on', b === btn);
     });
+    syncKindSlider();
     renderRows();
   });
+  requestAnimationFrame(syncKindSlider);
+  if (!pillsHost._segResizeWired) {
+    pillsHost._segResizeWired = true;
+    window.addEventListener('resize', syncKindSlider, { passive: true });
+  }
   document.getElementById('ev-hide-canceled').addEventListener('change', (e) => {
     hideCanceled = e.target.checked;
     renderRows();
@@ -621,9 +637,10 @@ async function load() {
     filterKind = '';
     hideCanceled = false;
     document.getElementById('ev-hide-canceled').checked = false;
-    document.querySelectorAll('#ev-kind-pills .adm-ev-pill').forEach((b) => {
+    pillsHost.querySelectorAll('.adm-ev-pill').forEach((b) => {
       b.classList.toggle('on', (b.dataset.kind || '') === '');
     });
+    syncKindSlider();
     renderRows();
   });
 
@@ -646,6 +663,7 @@ function buildEventRow(e, today, highlightSet, isUpcoming) {
   const isToday = !canceled && e.date === today;
   const tr = document.createElement('tr');
   tr.dataset.eventId = String(e.id);
+  tr.dataset.flipKey = 'ev-' + e.id;
   if (canceled) tr.classList.add('off');
   if (isUpcoming) tr.classList.add('is-upcoming');
   if (highlightSet.has(e.id)) tr.classList.add('adm-ev-new');
@@ -663,6 +681,17 @@ function buildEventRow(e, today, highlightSet, isUpcoming) {
   const link = document.createElement('a');
   link.className = 'adm-ev-link';
   link.href = `/event-detail.html?id=${e.id}`;
+  link.addEventListener('click', (evt) => {
+    if (evt.button !== 0 || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) return;
+    if (!window.BAND_EVENT_DETAIL) return;
+    evt.preventDefault();
+    BAND_EVENT_DETAIL.openSheet(tr, {
+      id: e.id,
+      preview: e,
+      backLabel: '返回活动管理',
+      onMutated: () => { if (typeof load === 'function') load(); },
+    });
+  });
   if (canceled) {
     const s = document.createElement('s');
     s.textContent = e.title;
@@ -769,32 +798,42 @@ function renderRows(highlightIds = []) {
 
   const tbody = document.getElementById('rows');
   const emptyEl = document.getElementById('ev-empty');
-  tbody.innerHTML = '';
 
-  if (filtered.length === 0) {
-    emptyEl.hidden = false;
-  } else {
-    emptyEl.hidden = true;
-    if (upcoming.length > 0) {
-      tbody.appendChild(buildGroupHeader(`即将到来 · ${upcoming.length} 场`));
-      for (const e of upcoming) {
-        tbody.appendChild(buildEventRow(e, today, highlightSet, true));
+  const build = () => {
+    tbody.innerHTML = '';
+
+    if (filtered.length === 0) {
+      emptyEl.hidden = false;
+    } else {
+      emptyEl.hidden = true;
+      if (upcoming.length > 0) {
+        const gh = buildGroupHeader(`即将到来 · ${upcoming.length} 场`);
+        gh.dataset.flipKey = 'grp-upcoming';
+        tbody.appendChild(gh);
+        for (const e of upcoming) {
+          tbody.appendChild(buildEventRow(e, today, highlightSet, true));
+        }
       }
-    }
-    if (archive.length > 0) {
-      const folded = !archiveExpanded;
-      tbody.appendChild(buildGroupHeader(
-        `更早与已取消 · ${archive.length} 场`,
-        folded ? `展开 ${archive.length} 场 ▾` : '收起 ▴',
-        () => { archiveExpanded = !archiveExpanded; renderRows(); }
-      ));
-      if (!folded) {
-        for (const e of archive) {
-          tbody.appendChild(buildEventRow(e, today, highlightSet, false));
+      if (archive.length > 0) {
+        const folded = !archiveExpanded;
+        const gh = buildGroupHeader(
+          `更早与已取消 · ${archive.length} 场`,
+          folded ? `展开 ${archive.length} 场 ▾` : '收起 ▴',
+          () => { archiveExpanded = !archiveExpanded; renderRows(); }
+        );
+        gh.dataset.flipKey = 'grp-archive';
+        tbody.appendChild(gh);
+        if (!folded) {
+          for (const e of archive) {
+            tbody.appendChild(buildEventRow(e, today, highlightSet, false));
+          }
         }
       }
     }
-  }
+  };
+
+  if (BAND.motion) BAND.motion.filterSwap(tbody, build);
+  else build();
 
   const canceledCount = allEvents.filter((e) => e.status === 'CANCELED').length;
   const shownText = filtered.length !== allEvents.length ? `显示 ${filtered.length} / ` : '';

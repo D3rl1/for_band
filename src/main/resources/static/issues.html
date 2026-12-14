@@ -43,26 +43,28 @@
   <label class="band-switch"><input id="mine-chip" type="checkbox" role="switch"><span>我提的问题</span></label>
 </div>
 
-<section id="form-wrap" class="is-form-wrap is-hidden" aria-label="发问题">
-  <form id="issue-form" class="is-form">
-    <div class="is-form-h">
-      <b>发问题</b>
-      <span class="is-form-note">公开可见，写清复现步骤更容易被处理</span>
-    </div>
-    <label class="is-label band-field-label" for="f-title">标题<span id="title-count" class="band-field-count">0 / 50</span></label>
-    <input id="f-title" class="inp band-input" maxlength="50" aria-describedby="title-count issue-form-error" required>
-    <label class="is-label band-field-label" for="f-content">正文<span id="content-count" class="band-field-count">0 / 2000</span></label>
-    <textarea id="f-content" class="inp band-input" rows="5" maxlength="2000" aria-describedby="content-count issue-form-error" required></textarea>
-    <label class="is-label band-field-label" for="f-device">运行环境<span id="device-count" class="band-field-count">0 / 100</span></label>
-    <input id="f-device" class="inp band-input" maxlength="100" aria-describedby="device-note device-count issue-form-error" placeholder="例如：小米 14 / Android 15" required>
-    <p class="is-hint" id="device-note">运行环境会按当前浏览器预填，可以改；空着不能提交。</p>
-    <p class="band-field-error" id="issue-form-error" role="alert" hidden></p>
-    <div class="is-form-act">
-      <button id="f-cancel" class="go go-ghost go-sm" type="button" data-band-ripple>取消</button>
-      <button id="f-save" class="go go-sm" type="submit" data-band-ripple>提交</button>
-    </div>
-  </form>
-</section>
+<div id="form-wrap" class="pc-mo" role="dialog" aria-modal="true" aria-label="发问题">
+  <div class="pc-mocard pc-mocard--wide">
+    <form id="issue-form" class="is-form">
+      <div class="is-form-h">
+        <b>发问题</b>
+        <span class="is-form-note">公开可见，写清复现步骤更容易被处理</span>
+      </div>
+      <label class="is-label band-field-label" for="f-title">标题<span id="title-count" class="band-field-count">0 / 50</span></label>
+      <input id="f-title" class="inp band-input" maxlength="50" aria-describedby="title-count issue-form-error" required>
+      <label class="is-label band-field-label" for="f-content">正文<span id="content-count" class="band-field-count">0 / 2000</span></label>
+      <textarea id="f-content" class="inp band-input" rows="5" maxlength="2000" aria-describedby="content-count issue-form-error" required></textarea>
+      <label class="is-label band-field-label" for="f-device">运行环境<span id="device-count" class="band-field-count">0 / 100</span></label>
+      <input id="f-device" class="inp band-input" maxlength="100" aria-describedby="device-note device-count issue-form-error" placeholder="例如：小米 14 / Android 15" required>
+      <p class="is-hint" id="device-note">运行环境会按当前浏览器预填，可以改；空着不能提交。</p>
+      <p class="band-field-error" id="issue-form-error" role="alert" hidden></p>
+      <div class="is-form-act">
+        <button id="f-cancel" class="go go-ghost go-sm" type="button" data-band-ripple>取消</button>
+        <button id="f-save" class="go go-sm" type="submit" data-band-ripple>提交</button>
+      </div>
+    </form>
+  </div>
+</div>
 
 <div id="list" class="is-list"></div>
 <p id="empty" class="ev-empty"></p>
@@ -154,15 +156,20 @@ form.addEventListener('reset', () => {
   queueMicrotask(syncIssueCounts);
 });
 
-function setFormOpen(open) {
-  formWrap.classList.toggle('is-hidden', !open);
+function setFormOpen(open, originEl) {
+  const cardEl = formWrap.querySelector('.pc-mocard');
   if (open) {
+    if (BAND.motion) BAND.motion.morphOpen(formWrap, cardEl, originEl || newBtn);
+    else formWrap.classList.add('open');
     submitMotion.cancel();            // 重新发一条：按钮回到「提交」，别留着上一条的勾
     if (!document.getElementById('f-device').value.trim()) {
       document.getElementById('f-device').value = guessDevice();
     }
     document.getElementById('f-title').focus();
     syncIssueCounts();
+  } else {
+    if (BAND.motion) BAND.motion.morphClose(formWrap, cardEl);
+    else formWrap.classList.remove('open');
   }
 }
 
@@ -243,8 +250,15 @@ document.getElementById('mine-chip').addEventListener('change', (e) => {
   load();
 });
 
-newBtn.addEventListener('click', () => {
-  setFormOpen(formWrap.classList.contains('is-hidden'));
+newBtn.addEventListener('click', (e) => {
+  setFormOpen(!formWrap.classList.contains('open'), e.currentTarget);
+});
+
+formWrap.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) setFormOpen(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && formWrap.classList.contains('open')) setFormOpen(false);
 });
 
 document.getElementById('f-cancel').addEventListener('click', () => {

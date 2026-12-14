@@ -26,41 +26,28 @@ Object.assign(BAND, {
    */
   menu: [
     // ---- 日常视图（全员可见，按角色过滤）----
-    { view: '日常', group: '活动与演出', href: 'events.html',        title: '主页',    icon: 'calendar-days',     roles: NAV_ROLES.all },
-    { view: '日常', group: '活动与演出', href: 'concerts.html',      title: '演出',    icon: 'ticket',            roles: NAV_ROLES.all },
-    // ⚠️ 2026-11-16 用户拍板：**「专场」从侧栏删掉**（"平常会不小心点进去"）——只留
-    //    `concerts.html` 顶部那张「我们的专场」入口卡（`.sc-card.sc-entry`）。
-    //    `showcase.html` 因此回到**无菜单页**：标题走下面的 `offMenuTitles`（别删那一条，删了页头会显示本人姓名）。
-    //    这是 2026-10-06「进菜单」的反向调整（留痕见 `docs/14` §14.6.4「二、菜单总表」/ `docs/17` §页面与入口）。
-    { view: '日常', group: '曲目与录音', href: 'pieces.html',        title: '曲谱',    icon: 'music',             roles: NAV_ROLES.all },
-    { view: '日常', group: '曲目与录音', href: 'recordings.html',    title: '录音',    icon: 'mic',               roles: NAV_ROLES.all },
-    // 2026-10-17：原「我的请假」并入「我的出勤」（一页三段，`docs/14` §14.6.4）——菜单项随之删除，
-    // 请假记录仍在同一页。`calendar-minus` 图标暂未使用（manifest 保留，R11 只查"用到的图标"）。
-    { view: '日常', group: '考勤与请假', href: 'my-attendance.html', title: '我的出勤', icon: 'calendar-check',    roles: NAV_ROLES.all },
-    { view: '日常', group: '名册',      href: 'members.html',       title: '团员列表', icon: 'users',             roles: NAV_ROLES.all },
-    // 「我的」三项 2026-10-06 从**个人栏浮层**搬进菜单（用户拍板"进菜单、删浮层"）：
-    // 个人资料仅非荣誉可见（荣誉团员在浮层里本就没有"编辑资料"，免得点进去撞 403）。
-    { view: '日常', group: '我的',      href: 'profile.html',       title: '个人资料', icon: 'circle-user-round', roles: NAV_ROLES.member },
-    { view: '日常', group: '我的',      href: 'sessions.html',      title: '登录设备', icon: 'laptop',            roles: NAV_ROLES.all },
-    { view: '日常', group: '我的',      href: 'issues.html',        title: '问题讨论', icon: 'messages-square',   roles: NAV_ROLES.all },
-    { view: '日常', group: '我的',      href: 'updates.html',       title: '更新日志', icon: 'newspaper',         roles: NAV_ROLES.all },
-    { view: '日常', group: '我的',      href: 'install.html',       title: '安装到手机', icon: 'smartphone',      roles: NAV_ROLES.all },
-    // 「工具」：节拍器本轮只占位。占位页 = 一句"建设中"。
-    { view: '日常', group: '工具',      href: 'metronome.html',     title: '节拍器',  icon: 'metronome',         roles: NAV_ROLES.all },
-    { view: '日常', group: '工具',      href: 'tuner.html',         title: '调音器',  icon: 'audio-waveform',    roles: NAV_ROLES.all },
+    // 核心 6 项直接常显（一指直达）；个人资料由顶部身份卡进、更新日志由右上角铃铛进、
+    // 节拍器 / 调音器由主页常用工具进，均登记在 offMenuTitles 保证页头标题正常。
+    { view: '日常', group: '常用', href: 'events.html',        title: '主页',     icon: 'calendar-days',   roles: NAV_ROLES.all },
+    { view: '日常', group: '常用', href: 'concerts.html',      title: '演出',     icon: 'ticket',          roles: NAV_ROLES.all },
+    { view: '日常', group: '常用', href: 'pieces.html',        title: '曲谱',     icon: 'music',           roles: NAV_ROLES.all },
+    { view: '日常', group: '常用', href: 'recordings.html',    title: '录音',     icon: 'mic',             roles: NAV_ROLES.all },
+    { view: '日常', group: '常用', href: 'my-attendance.html', title: '我的出勤', icon: 'calendar-check',  roles: NAV_ROLES.all },
+    { view: '日常', group: '常用', href: 'members.html',       title: '团员列表', icon: 'users',           roles: NAV_ROLES.all },
+    { view: '日常', group: '更多', href: 'sessions.html',      title: '登录设备', icon: 'laptop',          roles: NAV_ROLES.all },
+    { view: '日常', group: '更多', href: 'issues.html',        title: '问题讨论', icon: 'messages-square', roles: NAV_ROLES.all },
+    { view: '日常', group: '更多', href: 'install.html',       title: '安装到手机', icon: 'smartphone',    roles: NAV_ROLES.all },
     // ---- 管理视图（仅管理角色；见 `canManage`）----
-    { view: '管理', group: '活动与演出', href: 'admin-events.html',   title: '活动管理', icon: 'calendar-cog',    roles: NAV_ROLES.staff },
-    { view: '管理', group: '活动与演出', href: 'admin-showcase.html', title: '专场策展', icon: 'images',          roles: NAV_ROLES.admin },
-    // ⚠️ 「演出管理」与日常「演出」指向**同一页** `concerts.html`（该页对管理角色就地可编辑）。
-    //    两个视图互斥切换，所以同一时刻只画得出其中一条，`a.on` 不会双高亮。
-    { view: '管理', group: '活动与演出', href: 'concerts.html',       title: '演出管理', icon: 'ticket',          roles: NAV_ROLES.staff },
-    { view: '管理', group: '团员管理',   href: 'members.html',        title: '名册',     icon: 'users',           roles: NAV_ROLES.staff },
-    { view: '管理', group: '团员管理',   href: 'admin-members.html',  title: '团员编辑', icon: 'user-cog',        roles: NAV_ROLES.admin },
-    { view: '管理', group: '考勤与请假', href: 'approve-leave.html',  title: '请假审批', icon: 'clipboard-check', roles: NAV_ROLES.approver },
-    { view: '管理', group: '考勤与请假', href: 'stats.html',          title: '考勤统计', icon: 'chart-column',    roles: NAV_ROLES.staff },
-    { view: '管理', group: '系统管理',   href: 'admin-feedback.html', title: '历史反馈', icon: 'inbox',           roles: NAV_ROLES.admin },
-    { view: '管理', group: '系统管理',   href: 'admin-notes.html',    title: '更新公告', icon: 'megaphone',       roles: NAV_ROLES.admin },
-    { view: '管理', group: '系统管理',   href: 'logs.html',           title: '操作日志', icon: 'scroll-text',     roles: NAV_ROLES.lead },
+    { view: '管理', group: '团务管理', href: 'admin-events.html',   title: '活动管理', icon: 'calendar-cog',    roles: NAV_ROLES.staff },
+    { view: '管理', group: '团务管理', href: 'concerts.html',       title: '演出管理', icon: 'ticket',          roles: NAV_ROLES.staff },
+    { view: '管理', group: '团务管理', href: 'approve-leave.html',  title: '请假审批', icon: 'clipboard-check', roles: NAV_ROLES.approver },
+    { view: '管理', group: '团务管理', href: 'stats.html',          title: '考勤统计', icon: 'chart-column',    roles: NAV_ROLES.staff },
+    { view: '管理', group: '团务管理', href: 'members.html',        title: '名册',     icon: 'users',           roles: NAV_ROLES.staff },
+    { view: '管理', group: '系统管理', href: 'admin-showcase.html', title: '专场策展', icon: 'images',          roles: NAV_ROLES.admin },
+    { view: '管理', group: '系统管理', href: 'admin-members.html',  title: '团员编辑', icon: 'user-cog',        roles: NAV_ROLES.admin },
+    { view: '管理', group: '系统管理', href: 'admin-feedback.html', title: '历史反馈', icon: 'inbox',           roles: NAV_ROLES.admin },
+    { view: '管理', group: '系统管理', href: 'admin-notes.html',    title: '更新公告', icon: 'megaphone',       roles: NAV_ROLES.admin },
+    { view: '管理', group: '系统管理', href: 'logs.html',           title: '操作日志', icon: 'scroll-text',     roles: NAV_ROLES.lead },
   ],
 
   /** 视图的顺序（侧栏顶部的开关就是它们）。⚠️「管理」只对**能看见至少一条管理项**的角色出现。 */
@@ -68,8 +55,8 @@ Object.assign(BAND, {
 
   /** 每个视图内的组顺序 + 折叠规则：**第 0 组不折叠**，其余可折叠（桌面端组标题一律不画）。 */
   menuGroups: {
-    '日常': ['活动与演出', '曲目与录音', '考勤与请假', '名册', '我的', '工具'],
-    '管理': ['活动与演出', '团员管理', '考勤与请假', '系统管理'],
+    '日常': ['常用', '更多'],
+    '管理': ['团务管理', '系统管理'],
   },
 
   /* 图标内层 markup（`vendor/icons/` 是唯一权威）。⚠️ **本区块由 `design-samples/_gen_icons_js.py`
@@ -153,6 +140,10 @@ Object.assign(BAND, {
     'issue-detail.html': '问题详情',
     // 主题设置（#244）：由原配色按钮进入，**不进侧栏**；标题只在这里给一次。
     'theme.html': '主题设置',
+    'profile.html': '个人资料',
+    'updates.html': '更新日志',
+    'metronome.html': '节拍器',
+    'tuner.html': '调音器',
     // 我们的专场（2026-11-16 从侧栏撤下后回到这里）：只从 `concerts.html` 顶部入口卡进；
     // ⚠️ 它本来就是沉浸页（不挂侧栏 / 页头），这条主要防"页头标题回退成本人姓名"。
     'showcase.html': '专场',
@@ -368,6 +359,7 @@ Object.assign(BAND, {
     }
     s.vswitch.hidden = false;
     s.vswitch.textContent = '';
+    s.vswitch.dataset.idx = String(Math.max(0, this.menuViews.indexOf(this._view)));
     for (const v of this.menuViews) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -586,13 +578,67 @@ Object.assign(BAND, {
       if (!h) return;
       e.preventDefault();
       const grp = h.parentElement;
+      const body = grp.querySelector('.dgrp-b');
       const open = !grp.classList.contains('open');
       // 状态只存一处（`grpOpen`，键 = **组名**），DOM 上的 `.open` 类是它的投影 —— 别在两处各写一遍
       this.grpOpen[h.dataset.g] = open;
-      grp.classList.toggle('open', open);
       h.setAttribute('aria-expanded', String(open));
+      if (body && this.motion) {
+        if (open) {
+          grp.classList.add('open');
+          this.motion.toggleFold(body, true, { mode: 'class' });
+        } else {
+          this.motion.toggleFold(body, false, {
+            mode: 'class',
+            onDone: () => { if (!this.grpOpen[h.dataset.g]) grp.classList.remove('open'); },
+          });
+        }
+      } else {
+        grp.classList.toggle('open', open);
+      }
     });
     this.mountDrawerSwipe(layout, setOpen);
+    this.mountNavTransitions();
+  },
+
+  /** 跨文档方向切页 + 列表卡片↔详情 Hero 共享元素变形 */
+  mountNavTransitions() {
+    if (this._navVtWired) return;
+    this._navVtWired = true;
+    document.addEventListener('click', (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+      if (!a) return;
+      const href = a.getAttribute('href') || '';
+      if (!href || href.startsWith('#') || href.startsWith('javascript:') || a.target === '_blank') return;
+
+      let dir = '';
+      // 侧边栏菜单切换保持原有 320ms 交叉淡入 + nav-pill 原生平移（不做整屏上下滑移）
+      if (a.closest('.rail .menu')) {
+        return;
+      } else if (a.matches('.page-back, .pc-dback')) {
+        // 详情页返回列表
+        dir = 'back';
+      } else if (a.matches('.evrow, #hero-go') || a.closest('.evrow')) {
+        // 活动卡片（Hero 或列表行）下钻详情页：由 BAND.motion.containerTransition 接管整卡展开铺开，不走横向侧滑
+        return;
+      } else if (a.matches('.pc-row, .cn-card') || a.closest('.pc-row, .cn-card')) {
+        // 其余列表卡片下钻详情页：标记 push 并临时赋予共享元素名
+        dir = 'push';
+        const card = a.matches('.pc-row, .cn-card') ? a : (a.closest('.pc-row, .cn-card') || a);
+        if (card && (!this.motion || !this.motion.reduced())) {
+          card.style.viewTransitionName = 'band-hero-morph';
+        }
+      }
+
+      if (dir) {
+        document.documentElement.dataset.vtDir = dir;
+        try {
+          sessionStorage.setItem('band_vt_dir', dir);
+          sessionStorage.setItem('band_vt_at', String(Date.now()));
+        } catch (err) { /* ignore */ }
+      }
+    });
   },
 
   /** 手机端右滑唤出抽屉（2026-10-23；专场页不接管 —— 那一页有自己的横向手势）。
@@ -606,10 +652,10 @@ Object.assign(BAND, {
     if (!rail || !scrim) return;
     const root = document.documentElement;
     const EDGE = 28, LOCK = 12, RATIO = 1.4, DIST = .35, VEL = .45;
-    let start = null, lock = '';
+    let start = null, lock = '', suppressClickUntil = 0;
 
     const blocked = (el) => !!(el && el.closest && el.closest(
-      'input, textarea, select, button, a, audio, video, [contenteditable],'
+      'input, textarea, select, audio, video, [contenteditable],'
       + '.railwrap, .scrim, .ann, .fview, .letter, .wel, .profile, .profile-backdrop,'
       + '.hpanel, .hpanel-back, .pwa-bar, #toast-host, .toast-host, .modal, .modal-backdrop'
     ));
@@ -617,7 +663,8 @@ Object.assign(BAND, {
     const inHScroll = (el) => {
       for (let n = el; n && n !== document.body; n = n.parentElement) {
         const ox = getComputedStyle(n).overflowX;
-        if ((ox === 'auto' || ox === 'scroll') && n.scrollWidth > n.clientWidth + 2) return true;
+        // 仅在横向容器仍可向右回滚（scrollLeft > 1）时让路；已在最左端时允许继续右滑唤出侧栏
+        if ((ox === 'auto' || ox === 'scroll') && n.scrollWidth > n.clientWidth + 2 && n.scrollLeft > 1) return true;
       }
       return false;
     };
@@ -732,9 +779,16 @@ Object.assign(BAND, {
       const v = recentVelocity(s.samples, now);
       start = null; lock = '';
       if (!wasH) { root.classList.remove('drawer-dragging'); return; }
+      suppressClickUntil = now + 350;   // 防止在卡片 <a> / <button> 上右滑松手时偶发误触跳转
       settle(open, p, s.openW, v);
     };
 
+    document.addEventListener('click', (e) => {
+      if (suppressClickUntil && performance.now() < suppressClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
     document.body.addEventListener('touchstart', onStart, { passive: true });
     document.body.addEventListener('touchmove', onMove, { passive: false });
     document.body.addEventListener('touchend', (e) => onEnd(e, false), { passive: true });
@@ -1238,6 +1292,14 @@ BAND.navigation = (() => {
   async function back(){
     const href=target();if(!href||!await approve())return;
     capture();allowLeave=true;didLeave?.();
+    if(pageName()==='event-detail.html'&&href.split('?')[0]==='/events.html'){
+      const evId=new URLSearchParams(location.search).get('id');
+      const stage=document.querySelector('.main')||document.getElementById('ed-stage');
+      if(BAND.motion?.containerTransition&&evId&&stage)BAND.motion.containerTransition.prepareCollapse(evId,stage);
+    }else if(!BAND.motion||!BAND.motion.reduced()){
+      document.documentElement.dataset.vtDir='back';
+      try{sessionStorage.setItem('band_vt_dir','back');sessionStorage.setItem('band_vt_at',String(Date.now()));}catch(e){}
+    }
     if(store){const parent=entry?.parentId&&store.entries[entry.parentId];store.restore=parent&&parent.href===href?{id:parent.id,href,at:Date.now()}:null;store.pending=null;flush();}
     const meta=currentMeta();
     if(entry?.trusted&&meta?.id===entry.id&&meta.owner===owner&&entry.parent===href&&history.length>1){history.back();return;}
