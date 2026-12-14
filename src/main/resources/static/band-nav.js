@@ -49,6 +49,20 @@
     }
   } catch (e) { /* 隐私模式：跳过 */ }
 
+  // 跨文档方向过渡（down / up / push / back / fade）：必须在首绘前挂到 <html>，
+  // 浏览器建立 ::view-transition-new(root) 快照时才能命中对应方向的动画。
+  try {
+    const vtDir = sessionStorage.getItem('band_vt_dir');
+    const vtAt = Number(sessionStorage.getItem('band_vt_at')) || 0;
+    if (vtDir && Date.now() - vtAt < 5000 && ['down', 'up', 'push', 'back', 'fade', 'ev-expand', 'ev-collapse'].indexOf(vtDir) >= 0) {
+      document.documentElement.dataset.vtDir = vtDir;
+    }
+    if (vtDir || vtAt) {
+      sessionStorage.removeItem('band_vt_dir');
+      sessionStorage.removeItem('band_vt_at');
+    }
+  } catch (e) { /* 隐私模式：跳过 */ }
+
   // 配色 / 夜间（docs/14 §14.6.2b / §14.6.2c，2026-11-04）：**必须在首绘前**把
   // data-theme 与已算好的主题令牌打到 <html>——本文件在 <head> 里同步跑，正好赶在
   // 第一次绘制之前 ⇒ 全站换色跨页不闪。

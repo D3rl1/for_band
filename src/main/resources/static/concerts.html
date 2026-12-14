@@ -82,28 +82,30 @@
   <span>演完一场就把它记下来，以后回看有据可依</span>
 </div>
 
-<!-- 新建 / 编辑共用一块表单：新人用「新建」，行内「编辑」把内容填进来 -->
-<div class="cell mb-4" id="edit-box" hidden>
-  <div class="lab" id="edit-title">新建演出</div>
-  <div class="row g-2">
-    <div class="col-12 col-md-4"><input id="f-name" class="w-100" maxlength="64" placeholder="演出名*"></div>
-    <div class="col-6 col-md-2"><input id="f-date" type="date" class="w-100" required></div>
-    <div class="col-6 col-md-2"><input id="f-start" type="time" class="w-100"></div>
-    <div class="col-6 col-md-2"><input id="f-venue" class="w-100" maxlength="64" placeholder="地点"></div>
-    <div class="col-6 col-md-2"><input id="f-host" class="w-100" maxlength="64" placeholder="主办 / 合作单位"></div>
-    <div class="col-12 col-md-4"><input id="f-video" class="w-100" maxlength="255" placeholder="录像链接（B 站 / 网盘）"></div>
-    <div class="col-6 col-md-2">
-      <select id="f-status" class="w-100">
-        <option value="PLANNED">计划中</option>
-        <option value="DONE">已完成</option>
-        <option value="CANCELED">已取消</option>
-      </select>
+<!-- 新建 / 编辑共用居中弹层（同新建曲谱弹层规格） -->
+<div class="pc-mo" id="edit-box" role="dialog" aria-modal="true" aria-label="新建或编辑演出">
+  <div class="pc-mocard pc-mocard--wide">
+    <h3 id="edit-title" style="margin:0 0 14px;font-size:var(--fs-title);font-weight:600">新建演出</h3>
+    <div class="row g-2">
+      <div class="col-12 col-md-6"><input id="f-name" class="w-100" maxlength="64" placeholder="演出名*"></div>
+      <div class="col-6 col-md-3"><input id="f-date" type="date" class="w-100" required></div>
+      <div class="col-6 col-md-3"><input id="f-start" type="time" class="w-100"></div>
+      <div class="col-6 col-md-4"><input id="f-venue" class="w-100" maxlength="64" placeholder="地点"></div>
+      <div class="col-6 col-md-4"><input id="f-host" class="w-100" maxlength="64" placeholder="主办 / 合作单位"></div>
+      <div class="col-12 col-md-4">
+        <select id="f-status" class="w-100">
+          <option value="PLANNED">计划中</option>
+          <option value="DONE">已完成</option>
+          <option value="CANCELED">已取消</option>
+        </select>
+      </div>
+      <div class="col-12"><input id="f-video" class="w-100" maxlength="255" placeholder="录像链接（B 站 / 网盘）"></div>
+      <div class="col-12"><textarea id="f-summary" rows="2" class="w-100" placeholder="演出总结 / 复盘"></textarea></div>
+      <div class="col-12"><input id="f-note" class="w-100" placeholder="备注"></div>
     </div>
-    <div class="col-12"><textarea id="f-summary" rows="2" class="w-100" placeholder="演出总结 / 复盘"></textarea></div>
-    <div class="col-12"><input id="f-note" class="w-100" placeholder="备注"></div>
-    <div class="col-12 d-flex gap-2">
-      <button id="save" class="go go-sm" type="button">保存</button>
+    <div class="pc-mofoot">
       <button id="cancel" class="go go-ghost go-sm" type="button">取消</button>
+      <button id="save" class="go go-sm" type="button">保存</button>
     </div>
   </div>
 </div>
@@ -248,17 +250,19 @@ function cnRow(c) {
   if (canEdit) {
     const btn = el('button', 'cn-crow-edit', '编辑');
     btn.type = 'button';
-    btn.addEventListener('click', (e) => { e.preventDefault(); openEditor(c); });
+    btn.addEventListener('click', (e) => { e.preventDefault(); openEditor(c, btn); });
     wrap.appendChild(btn);
     wrap.classList.add('has-edit');
   }
   return wrap;
 }
 
-async function openEditor(concert) {
+async function openEditor(concert, originEl) {
   editingId = concert ? concert.id : null;
-  document.getElementById('edit-box').hidden = false;
+  const editBox = document.getElementById('edit-box');
   document.getElementById('edit-title').textContent = concert ? `编辑：${concert.name}` : '新建演出';
+  if (BAND.motion) BAND.motion.morphOpen(editBox, editBox.querySelector('.pc-mocard'), originEl);
+  else editBox.classList.add('open');
   let full = concert ? await BAND.must(`/api/concerts/${concert.id}`) : null;
   full = full ? full.concert : null;
   document.getElementById('f-name').value = full ? full.name : '';
@@ -272,11 +276,18 @@ async function openEditor(concert) {
   document.getElementById('f-note').value = full && full.note ? full.note : '';
   document.getElementById('f-name').focus();
 }
+function closeEditor() {
+  const editBox = document.getElementById('edit-box');
+  if (BAND.motion) BAND.motion.morphClose(editBox, editBox.querySelector('.pc-mocard'));
+  else editBox.classList.remove('open');
+}
 
-document.getElementById('new').addEventListener('click', () => openEditor(null));
-document.getElementById('cancel').addEventListener('click', () => {
-  document.getElementById('edit-box').hidden = true;
+document.getElementById('new').addEventListener('click', (e) => openEditor(null, e.currentTarget));
+document.getElementById('cancel').addEventListener('click', closeEditor);
+document.getElementById('edit-box').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeEditor();
 });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeEditor(); });
 document.getElementById('save').addEventListener('click', async () => {
   const body = {
     name: document.getElementById('f-name').value.trim(),
@@ -298,7 +309,7 @@ document.getElementById('save').addEventListener('click', async () => {
   } else {
     await BAND.must('/api/concerts', { method: 'POST', body });
   }
-  document.getElementById('edit-box').hidden = true;
+  closeEditor();
   BAND.toast('已保存', 'success');
   load();
 });

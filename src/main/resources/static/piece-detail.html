@@ -198,7 +198,7 @@ function fillList(host, list) {
 }
 
 /* ---------- 编辑弹层（详情页自带；只管编辑） ---------- */
-function openEditor() {
+function openEditor(originEl) {
   if (!piece) return;
   document.getElementById('mo-title').textContent = `编辑：${piece.title}`;
   document.getElementById('f-title').value = piece.title || '';
@@ -208,11 +208,15 @@ function openEditor() {
   document.getElementById('f-difficulty').value = piece.difficulty || '';
   document.getElementById('f-status').value = piece.status;
   document.getElementById('f-note').value = piece.note || '';
-  document.getElementById('mo-edit').classList.add('open');
+  const mo = document.getElementById('mo-edit');
+  if (BAND.motion) BAND.motion.morphOpen(mo, mo.querySelector('.pc-mocard'), originEl);
+  else mo.classList.add('open');
   document.getElementById('f-title').focus();
 }
 function closeEditor() {
-  document.getElementById('mo-edit').classList.remove('open');
+  const mo = document.getElementById('mo-edit');
+  if (BAND.motion) BAND.motion.morphClose(mo, mo.querySelector('.pc-mocard'));
+  else mo.classList.remove('open');
 }
 
 /* ---------- 页头「今天」 ---------- */
@@ -252,7 +256,7 @@ document.getElementById('u-send').addEventListener('click', async () => {
   BAND.toast('已上传', 'success');
   load();
 });
-document.getElementById('d-edit').addEventListener('click', openEditor);
+document.getElementById('d-edit').addEventListener('click', (e) => openEditor(e.currentTarget));
 document.getElementById('mo-cancel').addEventListener('click', closeEditor);
 document.getElementById('mo-edit').addEventListener('click', (e) => {
   if (e.target === e.currentTarget) closeEditor();          // 点遮罩关（点卡里不关）

@@ -249,7 +249,7 @@ function pcRow(p) {
   if (canEdit) {
     const btn = el('button', 'pc-row-edit', '编辑');
     btn.type = 'button';
-    btn.addEventListener('click', (e) => { e.stopPropagation(); openEditor(p); });
+    btn.addEventListener('click', (e) => { e.stopPropagation(); openEditor(p, btn); });
     wrap.appendChild(btn);
     wrap.classList.add('has-edit');
   }
@@ -257,7 +257,7 @@ function pcRow(p) {
 }
 
 /* ---------- 新建 / 编辑弹层 ---------- */
-function openEditor(p) {
+function openEditor(p, originEl) {
   editingId = p ? p.id : null;
   document.getElementById('mo-title').textContent = p ? `编辑：${p.title}` : '新建曲谱';
   document.getElementById('f-title').value = p ? p.title : '';
@@ -267,11 +267,15 @@ function openEditor(p) {
   document.getElementById('f-difficulty').value = p && p.difficulty ? p.difficulty : '';
   document.getElementById('f-status').value = p ? p.status : 'CANDIDATE';
   document.getElementById('f-note').value = p ? (p.note || '') : '';
-  document.getElementById('mo-edit').classList.add('open');
+  const mo = document.getElementById('mo-edit');
+  if (BAND.motion) BAND.motion.morphOpen(mo, mo.querySelector('.pc-mocard'), originEl);
+  else mo.classList.add('open');
   document.getElementById('f-title').focus();
 }
 function closeEditor() {
-  document.getElementById('mo-edit').classList.remove('open');
+  const mo = document.getElementById('mo-edit');
+  if (BAND.motion) BAND.motion.morphClose(mo, mo.querySelector('.pc-mocard'));
+  else mo.classList.remove('open');
 }
 
 /* ---------- 页头「今天」 ---------- */
@@ -282,7 +286,7 @@ function renderToday() {
 }
 
 /* ---------- 接线 ---------- */
-document.getElementById('new').addEventListener('click', () => openEditor(null));
+document.getElementById('new').addEventListener('click', (e) => openEditor(null, e.currentTarget));
 document.getElementById('mo-cancel').addEventListener('click', closeEditor);
 document.getElementById('mo-edit').addEventListener('click', (e) => {
   if (e.target === e.currentTarget) closeEditor();          // 点遮罩关（点卡里不关）

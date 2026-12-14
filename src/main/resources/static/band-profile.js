@@ -110,8 +110,10 @@ Object.assign(BAND, {
     const pwBtn = panel.querySelector('#p-pw');
     const pwForm = panel.querySelector('#p-pw-form');
     pwBtn.addEventListener('click', () => {
-      pwForm.hidden = !pwForm.hidden;
-      pwBtn.setAttribute('aria-expanded', String(!pwForm.hidden));
+      const open = pwBtn.getAttribute('aria-expanded') !== 'true';
+      pwBtn.setAttribute('aria-expanded', String(open));
+      if (this.motion) this.motion.toggleFold(pwForm, open);
+      else pwForm.hidden = !open;
     });
     // #259：声音 / 触觉是「单个独立二值设置」⇒ 共用弹簧开关（docs/14 §14.6.15）。
     // 业务侧**只监听原生 change**：共用层不派发 change、不写偏好、不发请求；

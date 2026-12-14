@@ -32,7 +32,7 @@ public final class RecordingDtos {
                                Long assignmentId, String assignmentTitle,
                                Long pieceId, String pieceTitle, String title, long fileId,
                                Integer durationSec, Long sizeBytes, LocalDateTime uploadedAt,
-                               int commentCount) {
+                               int commentCount, List<CommentView> comments) {
     }
 
     /** 详情：录音 + 点评（**平铺按时间**，不做父子嵌套）。 */

@@ -58,27 +58,29 @@
   <p class="dnote" id="c-note"></p>
 </div>
 
-<!-- 编辑档案（曲目单 / 参演名单各自有弹层） -->
-<div class="cell mb-4" id="edit-box" hidden>
-  <div class="lab">编辑演出档案</div>
-  <div class="row g-2">
-    <div class="col-12 col-md-4"><input id="f-name" class="w-100" maxlength="64" placeholder="演出名*"></div>
-    <div class="col-6 col-md-2"><input id="f-date" type="date" class="w-100"></div>
-    <div class="col-6 col-md-2"><input id="f-start" type="time" class="w-100"></div>
-    <div class="col-6 col-md-2"><input id="f-venue" class="w-100" maxlength="64" placeholder="地点"></div>
-    <div class="col-6 col-md-2"><input id="f-host" class="w-100" maxlength="64" placeholder="主办"></div>
-    <div class="col-12 col-md-4"><input id="f-video" class="w-100" maxlength="255" placeholder="录像链接"></div>
-    <div class="col-6 col-md-2">
-      <select id="f-status" class="w-100">
-        <option value="PLANNED">计划中</option>
-        <option value="DONE">已完成</option>
-        <option value="CANCELED">已取消</option>
-      </select>
+<!-- 编辑档案居中弹层（同新建曲谱弹层规格） -->
+<div class="pc-mo" id="edit-box" role="dialog" aria-modal="true" aria-label="编辑演出档案">
+  <div class="pc-mocard pc-mocard--wide">
+    <h3 style="margin:0 0 14px;font-size:var(--fs-title);font-weight:600">编辑演出档案</h3>
+    <div class="row g-2">
+      <div class="col-12 col-md-6"><input id="f-name" class="w-100" maxlength="64" placeholder="演出名*"></div>
+      <div class="col-6 col-md-3"><input id="f-date" type="date" class="w-100"></div>
+      <div class="col-6 col-md-3"><input id="f-start" type="time" class="w-100"></div>
+      <div class="col-6 col-md-4"><input id="f-venue" class="w-100" maxlength="64" placeholder="地点"></div>
+      <div class="col-6 col-md-4"><input id="f-host" class="w-100" maxlength="64" placeholder="主办"></div>
+      <div class="col-12 col-md-4">
+        <select id="f-status" class="w-100">
+          <option value="PLANNED">计划中</option>
+          <option value="DONE">已完成</option>
+          <option value="CANCELED">已取消</option>
+        </select>
+      </div>
+      <div class="col-12"><input id="f-video" class="w-100" maxlength="255" placeholder="录像链接"></div>
+      <div class="col-12"><textarea id="f-summary" rows="3" class="w-100" placeholder="演出总结 / 复盘（改动会留痕）"></textarea></div>
     </div>
-    <div class="col-12"><textarea id="f-summary" rows="3" class="w-100" placeholder="演出总结 / 复盘（改动会留痕）"></textarea></div>
-    <div class="col-12 d-flex gap-2">
-      <button id="save" class="go go-sm" type="button" data-band-ripple>保存</button>
+    <div class="pc-mofoot">
       <button id="cancel" class="go go-ghost go-sm" type="button" data-band-ripple>取消</button>
+      <button id="save" class="go go-sm" type="button" data-band-ripple>保存</button>
     </div>
   </div>
 </div>
@@ -287,12 +289,22 @@ document.getElementById('print').addEventListener('click', () => {
   const win = window.open(url, '_blank');
   if (!win) location.href = url;   // 单窗口 WebView（官方 App）会吞掉新窗口
 });
-document.getElementById('edit').addEventListener('click', () => {
-  document.getElementById('edit-box').hidden = !document.getElementById('edit-box').hidden;
+function closeConcertEditor() {
+  const box = document.getElementById('edit-box');
+  if (BAND.motion) BAND.motion.morphClose(box, box.querySelector('.pc-mocard'));
+  else box.classList.remove('open');
+}
+document.getElementById('edit').addEventListener('click', (e) => {
+  const box = document.getElementById('edit-box');
+  if (BAND.motion) BAND.motion.morphOpen(box, box.querySelector('.pc-mocard'), e.currentTarget);
+  else box.classList.add('open');
+  document.getElementById('f-name').focus();
 });
-document.getElementById('cancel').addEventListener('click', () => {
-  document.getElementById('edit-box').hidden = true;
+document.getElementById('cancel').addEventListener('click', closeConcertEditor);
+document.getElementById('edit-box').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeConcertEditor();
 });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeConcertEditor(); });
 document.getElementById('save').addEventListener('click', async () => {
   const body = {
     name: document.getElementById('f-name').value.trim(),
@@ -309,7 +321,7 @@ document.getElementById('save').addEventListener('click', async () => {
     return;
   }
   await BAND.must(`/api/concerts/${id}`, { method: 'PUT', body });
-  document.getElementById('edit-box').hidden = true;
+  closeConcertEditor();
   BAND.toast('已保存（复盘改动会留痕）', 'success');
   load();
 });

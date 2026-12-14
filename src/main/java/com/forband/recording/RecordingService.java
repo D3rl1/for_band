@@ -24,6 +24,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -90,14 +92,20 @@ public class RecordingService {
             }
         }
         Page<Recording> result = recordingMapper.selectPage(Page.of(page, size), wrapper);
-        List<RecordingRow> rows = result.getRecords().stream().map(this::toRow).toList();
+        List<Recording> records = result.getRecords();
+        Map<Long, List<CommentView>> commentsByRec = commentsByRecordingIds(
+                records.stream().map(Recording::getId).toList());
+        List<RecordingRow> rows = records.stream()
+                .map(r -> toRow(r, commentsByRec.getOrDefault(r.getId(), List.of())))
+                .toList();
         return PageResult.of(rows, result.getTotal(), page, size);
     }
 
     /** 详情（含点评）：**按 id 取数据**的接口 → 必须判可见性（`SECURITY.md` A2）。 */
     public RecordingDetailView detail(long id, CurrentUser viewer) {
         Recording row = requireViewable(id, viewer);
-        return new RecordingDetailView(toRow(row), commentsOf(id));
+        List<CommentView> comments = commentsOf(id);
+        return new RecordingDetailView(toRow(row, comments), comments);
     }
 
     @Transactional
@@ -130,7 +138,7 @@ public class RecordingService {
         row.setSizeBytes(file.getSizeBytes());
         row.setUploadedAt(LocalDateTime.now(RecordingAssignmentService.ZONE));
         recordingMapper.insert(row);
-        return toRow(row);
+        return toRow(row, List.of());
     }
 
     /** 删录音：**管理员 / 本人 / 本声部长**（团长 / 指挥能听全部、**不删**，见 {@link RecordingVisibility#canDelete}）。 */
@@ -189,21 +197,42 @@ public class RecordingService {
                 names.get(row.getAuthorId()), row.getContent(), row.getCreatedAt())).toList();
     }
 
-    private RecordingRow toRow(Recording row) {
+    private Map<Long, List<CommentView>> commentsByRecordingIds(List<Long> recordingIds) {
+        if (recordingIds == null || recordingIds.isEmpty()) {
+            return Map.of();
+        }
+        List<RecordingComment> rows = commentMapper.selectList(new LambdaQueryWrapper<RecordingComment>()
+                .in(RecordingComment::getRecordingId, recordingIds)
+                .orderByAsc(RecordingComment::getId));
+        if (rows.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> names = memberMapper.selectBatchIds(rows.stream()
+                        .map(RecordingComment::getAuthorId).distinct().toList()).stream()
+                .collect(Collectors.toMap(Member::getId, Member::getName));
+        Map<Long, List<CommentView>> grouped = new HashMap<>();
+        for (RecordingComment row : rows) {
+            grouped.computeIfAbsent(row.getRecordingId(), k -> new ArrayList<>())
+                    .add(new CommentView(row.getId(), row.getAuthorId(),
+                            names.get(row.getAuthorId()), row.getContent(), row.getCreatedAt()));
+        }
+        return grouped;
+    }
+
+    private RecordingRow toRow(Recording row, List<CommentView> comments) {
         Member member = memberMapper.selectById(row.getMemberId());
         Section section = row.getSectionId() == null ? null : sectionMapper.selectById(row.getSectionId());
         com.forband.piece.Piece piece = row.getPieceId() == null ? null
                 : pieceMapper.selectById(row.getPieceId());
         String pieceTitle = piece == null ? null : piece.getTitle();
         String assignmentTitle = assignmentService.titleOf(row.getAssignmentId());
-        Long comments = commentMapper.selectCount(new LambdaQueryWrapper<RecordingComment>()
-                .eq(RecordingComment::getRecordingId, row.getId()));
+        List<CommentView> safeComments = comments == null ? List.of() : comments;
         return new RecordingRow(row.getId(), row.getMemberId(),
                 member == null ? null : member.getName(),
                 section == null ? null : section.getName(),
                 row.getAssignmentId(), assignmentTitle,
                 row.getPieceId(), pieceTitle, row.getTitle(), row.getFileId(),
                 row.getDurationSec(), row.getSizeBytes(), row.getUploadedAt(),
-                comments == null ? 0 : comments.intValue());
+                safeComments.size(), safeComments);
     }
 }

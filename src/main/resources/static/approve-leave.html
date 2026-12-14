@@ -195,6 +195,15 @@ function pendCard(r) {
         BAND.toast(res && res.attendanceOverridden
           ? `${r.memberName} 已签到，其考勤已改为请假`
           : (decision === 'APPROVED' ? '已批准' : '已驳回'), 'success');
+        // 卡片离场 + 其余待审卡 FLIP 顺滑补位上移
+        if (BAND.motion && !BAND.motion.reduced()) {
+          const host = $('pending');
+          const siblings = [...host.querySelectorAll('.at-pc')].filter((el) => el !== card);
+          card.classList.add('band-card-leaving');
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          BAND.motion.flip(siblings, () => card.remove(), { duration: 360 });
+          await new Promise((resolve) => setTimeout(resolve, 240));
+        }
         await load();
       } catch (e) {
         ok.disabled = false;
@@ -226,6 +235,7 @@ function allRow(r) {
   const st = statusOf(r);
   const row = el('article', 'at-lr');
   row.dataset.id = r.id;
+  row.dataset.flipKey = 'lr-' + r.id;
   row.dataset.st = r.overdue ? 'overdue' : r.status;
 
   const db = el('div', 'at-db');
@@ -254,6 +264,18 @@ function allRow(r) {
 }
 function renderAllFilters() {
   const host = $('allfilter');
+  const existing = host.querySelectorAll('.fchip');
+  const syncSlider = () => {
+    if (BAND.motion) BAND.motion.syncSegSlider(host, '.fchip[aria-pressed="true"]');
+  };
+  if (existing.length === FILTERS.length) {
+    FILTERS.forEach(([k, label], i) => {
+      existing[i].textContent = `${label} ${countAll(k)}`;
+      existing[i].setAttribute('aria-pressed', String(allFilter === k));
+    });
+    requestAnimationFrame(syncSlider);
+    return;
+  }
   host.innerHTML = '';
   for (const [k, label] of FILTERS) {
     const b = el('button', 'fchip', `${label} ${countAll(k)}`);
@@ -268,6 +290,11 @@ function renderAllFilters() {
     });
     host.appendChild(b);
   }
+  requestAnimationFrame(syncSlider);
+  if (!host._segResizeWired) {
+    host._segResizeWired = true;
+    window.addEventListener('resize', syncSlider, { passive: true });
+  }
 }
 function renderAll() {
   const rows = all.filter(matchAll);
@@ -276,8 +303,12 @@ function renderAll() {
     : (allFilter === 'all' ? `共 ${all.length} 条` : `${rows.length} / ${all.length} 条`);
   $('all-empty').classList.toggle('show', rows.length === 0);
   const host = $('allrows');
-  host.innerHTML = '';
-  rows.forEach((r) => host.appendChild(allRow(r)));
+  const build = () => {
+    host.innerHTML = '';
+    rows.forEach((r) => host.appendChild(allRow(r)));
+  };
+  if (BAND.motion) BAND.motion.filterSwap(host, build);
+  else build();
 }
 
 /* ---------- 载入 ---------- */
